@@ -1,0 +1,115 @@
+import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { assets, read } from './validate-data'
+import { dataset, manifest, price } from '../src/schemas'
+import type { Asset, Dataset, Price } from '../src/types'
+const download = (url: string) =>
+  execFileSync('curl', ['--max-time', '90', '--retry', '2', '-fsSL', url], {
+    encoding: 'utf8',
+    maxBuffer: 32 * 1024 * 1024,
+  })
+const correction = process.argv[2]
+const today = new Date().toISOString().slice(0, 10)
+function save(file: string, value: unknown) {
+  const path = 'public/data/' + file
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path + '.new', JSON.stringify(value) + '\n')
+  renameSync(path + '.new', path)
+}
+function update(
+  info: Pick<Asset, 'symbol' | 'name' | 'currency' | 'file' | 'type'>,
+  source: string,
+  incoming: Price[],
+) {
+  const current = assets.find((a) => a.symbol === info.symbol)
+  const old: Dataset | undefined = current ? dataset.parse(read(current.file)) : undefined
+  const rows = new Map(old?.prices.map((p) => [p.date, p]))
+  let added = 0,
+    changed = 0
+  if (!correction && incoming.length < 300) throw Error('Niepełna odpowiedź źródła')
+  for (const raw of incoming) {
+    const row = price.parse(raw)
+    if (row.date > today) throw Error('Data z przyszłości')
+    const previous = rows.get(row.date)
+    // Corrections replace supplied fields and retain corporate actions absent from a partial response.
+    const next = { ...previous, ...row }
+    if (!previous) added++
+    else if (JSON.stringify(previous) !== JSON.stringify(next)) changed++
+    rows.set(row.date, next)
+  }
+  const prices = Array.from(rows.values()).sort((a, b) => a.date.localeCompare(b.date))
+  const data = dataset.parse({ ...info, lastUpdated: today, source, prices })
+  const entry = { ...info, startDate: prices[0].date, endDate: prices.at(-1)!.date }
+  const next = manifest.parse([...assets.filter((a) => a.symbol !== info.symbol), entry])
+  if (added || changed || source !== old?.source) {
+    save(entry.file, data)
+    save('assets.json', next)
+    assets.splice(0, assets.length, ...next)
+  }
+  console.log(info.symbol, 'nowe', added, 'korekty', changed, 'do', entry.endDate)
+}
+function attempt(task: () => void) {
+  try {
+    task()
+  } catch (e) {
+    console.error('Pominięto aktualizację.', String(e).slice(0, 500))
+    process.exitCode = 1
+  }
+}
+if (correction) {
+  // Only use this option for data cleared for publication.
+  const patch = dataset.parse(JSON.parse(readFileSync(correction, 'utf8')))
+  const asset = assets.find((a) => a.symbol === patch.symbol)
+  if (!asset || asset.currency !== patch.currency) throw Error('Nieznane aktywo lub waluta')
+  if (read(asset.file).source !== patch.source) throw Error('Niezgodne źródło korekty')
+  update(asset, patch.source, patch.prices)
+} else {
+  for (const [coin, name] of [
+    ['btc', 'Bitcoin'],
+    ['eth', 'Ethereum'],
+  ])
+    attempt(() => {
+      const csv = download(
+        'https://raw.githubusercontent.com/coinmetrics/data/master/csv/' + coin + '.csv',
+      )
+        .trim()
+        .split(/\r?\n/)
+      const index = csv.shift()!.split(',').indexOf('PriceUSD')
+      if (index < 0) throw Error('Brak PriceUSD')
+      const prices = csv
+        .map((line) => line.split(','))
+        .filter((r) => r[index] && Number(r[index]) !== 0)
+        .map((r) => ({ date: r[0], close: Number(r[index]) }))
+      const symbol = coin.toUpperCase() + '-USD'
+      update(
+        { symbol, name, type: 'CRYPTO', currency: 'USD', file: 'crypto/' + symbol + '.json' },
+        'Coin Metrics, Inc. · PriceUSD · CC BY-NC 4.0',
+        prices,
+      )
+    })
+  attempt(() => {
+    const xml = download('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml')
+    const rates = [...xml.matchAll(/<Cube time=["']([\d-]+)["']>([\s\S]*?)<\/Cube>/g)].map(
+      ([, date, values]) => {
+        const rate = (code: string) =>
+          Number(values.match(new RegExp(code + '["\'] +rate=["\']([.0-9]+)'))?.[1])
+        return { date, pln: rate('PLN'), usd: rate('USD') }
+      },
+    )
+    for (const code of ['USD', 'EUR']) {
+      const symbol = code + 'PLN'
+      update(
+        {
+          symbol,
+          name: code === 'USD' ? 'Dolar amerykański' : 'Euro',
+          type: 'CURRENCY',
+          currency: 'PLN',
+          file: 'currencies/' + symbol + '.json',
+        },
+        'Europejski Bank Centralny · kursy referencyjne EUR',
+        rates.map((r) => ({ date: r.date, close: code === 'USD' ? r.pln / r.usd : r.pln })),
+      )
+    }
+  })
+}

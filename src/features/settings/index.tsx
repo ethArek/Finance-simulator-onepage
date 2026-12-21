@@ -1,0 +1,62 @@
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { RefreshCw } from 'lucide-react'
+import { useStore } from '../../stores'
+import { Toggle } from '../../components/forms/fields'
+import { Button } from '../../components/ui/button'
+import { Modal } from '../../components/ui/shared'
+export function Settings({ close }: { close: () => void }) {
+  const { persist, light } = useStore()
+  const client = useQueryClient()
+  const [status, set] = useState('')
+  return (
+    <Modal title="Ustawienia" close={close}>
+      <div className="grid gap-4 pt-3 note">
+        <Toggle value={light} set={(light) => persist({ light })} label="Jasny motyw" />
+        <Button
+          variant="outline"
+          onClick={async () => {
+            set('Odświeżanie…')
+            try {
+              await client.invalidateQueries(undefined, { throwOnError: true })
+              await (await navigator.serviceWorker?.getRegistration())?.update()
+              set(
+                navigator.onLine
+                  ? 'Sprawdzono dostępne aktualizacje.'
+                  : 'Tryb offline. Użyto zapisanych notowań.',
+              )
+            } catch {
+              set('Nie udało się odświeżyć danych.')
+            }
+          }}
+        >
+          <RefreshCw />
+          Odśwież dane i aplikację
+        </Button>
+        <p role="status">{status}</p>
+        <h3>Prywatność</h3>
+        <p>
+          Obliczenia odbywają się na urządzeniu. Zapisane scenariusze i motyw pozostają w tej
+          przeglądarce. Prywatne notowania znikają po zamknięciu lub odświeżeniu karty.
+        </p>
+        <h3>Instalacja</h3>
+        <p>
+          W menu przeglądarki wybierz „Zainstaluj aplikację” lub w Safari „Udostępnij” i „Do ekranu
+          początkowego”. Offline dostępne są wcześniej pobrane notowania.
+        </p>
+        <h3>Dane i licencje</h3>
+        <p>
+          BTC i ETH · Coin Metrics, Inc. ·{' '}
+          <a href="https://github.com/coinmetrics/data" target="_blank" rel="noreferrer">
+            PriceUSD
+          </a>{' '}
+          w formacie JSON na licencji{' '}
+          <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noreferrer">
+            CC BY-NC 4.0
+          </a>
+          . Tylko użytek niekomercyjny. EUR/PLN oraz wyliczony USD/PLN · Europejski Bank Centralny.
+        </p>
+      </div>
+    </Modal>
+  )
+}
