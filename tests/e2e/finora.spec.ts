@@ -178,3 +178,35 @@ test('Eksport CSV i import zapisanego scenariusza', async ({ page }) => {
   await page.getByRole('checkbox').last().check()
   await expect(page.getByText('Porównanie zapisanych')).toBeVisible()
 })
+test('Wyszukiwanie ETF na małym ekranie', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await open(page)
+  await button(page, 'Zmień parametry').click()
+  await button(page, 'Zmień aktywo').click()
+  await button(page, 'ETF-y').click()
+  await page.getByLabel('Szukaj aktywa').fill('sp500')
+  await button(page, 'Wybierz S&P 500').click()
+  await button(page, 'Pokaż wyniki').click()
+  await expect(page.locator('.hero-label')).toContainText('IVV')
+  await expect(page.locator('.etf-info')).toContainText('reinwestycją dywidend')
+  await expect(page.locator('.stats')).not.toContainText('Jednostki')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0)
+})
+test('Porównanie ETF i złota działa też offline', async ({ page, context }) => {
+  await open(page)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  for (const offline of [false, true]) {
+    if (offline) {
+      await context.setOffline(true)
+      await page.reload()
+    }
+    await button(page, 'Porównaj ETF-y').click()
+    await expect(page.locator('tbody').first().locator('tr')).toHaveCount(4)
+    await expect(page.locator('.legend').first()).toContainText('Nasdaq-100')
+    await page.getByLabel('Wyniki dla serii').selectOption('3')
+    await expect(page.locator('.hero-label')).toContainText('GLD')
+    await expect(page.locator('.stats')).toContainText('Jednostki')
+  }
+})

@@ -5,6 +5,7 @@ export function verify(asset: Asset, raw: unknown): Dataset {
   if (
     data.symbol !== asset.symbol ||
     data.currency !== asset.currency ||
+    data.basis !== asset.basis ||
     data.prices[0].date !== asset.startDate ||
     data.prices.at(-1)?.date !== asset.endDate
   )
@@ -36,7 +37,12 @@ export const quotes = (asset: Asset) =>
   load(asset.file, (raw, cached) => {
     if (cached) {
       const prior = dataset.parse(raw)
-      if (prior.symbol === asset.symbol && prior.currency === asset.currency) return prior
+      if (
+        prior.symbol === asset.symbol &&
+        prior.currency === asset.currency &&
+        prior.basis === asset.basis
+      )
+        return prior
     }
     return verify(asset, raw)
   })

@@ -11,10 +11,16 @@ const symbol = z
   .regex(/^[A-Za-z0-9^][A-Za-z0-9.^=_-]{0,29}$/)
   .refine((s) => !Object.hasOwn(Object.prototype, s))
 const name = z.string().trim().min(1).max(120)
-const identity = { symbol, name, currency }
+const identity = {
+  symbol,
+  name,
+  currency,
+  basis: z.enum(['MONTHLY_TOTAL_RETURN', 'QUARTERLY_NAV']).optional(),
+}
 export const price = z.object({
   date,
   close: positive,
+  monthlyReturnPct: z.number().gt(-100).optional(),
   open: positive.optional(),
   high: positive.optional(),
   low: positive.optional(),
@@ -29,10 +35,36 @@ export const dataset = z
     (v) => v.prices.every((p, i, a) => !i || a[i - 1].date < p.date),
     'Daty muszą rosnąć i być unikalne',
   )
+  .refine(({ basis, prices }) => {
+    if (!basis) return true
+    const monthly = basis === 'MONTHLY_TOTAL_RETURN'
+    return prices.every((row, i) => {
+      if (row.dividend != null || row.split != null || row.adjustedClose != null) return false
+      const d = new Date(row.date + 'T00:00:00Z')
+      const next = new Date(d)
+      next.setUTCDate(d.getUTCDate() + 1)
+      if (next.getUTCDate() !== 1 || (!monthly && (d.getUTCMonth() + 1) % 3 !== 0)) return false
+      if (i) {
+        next.setUTCMonth(next.getUTCMonth() - (monthly ? 1 : 3), 0)
+        if (next.toISOString().slice(0, 10) !== prices[i - 1].date) return false
+      }
+      if (!monthly) return row.monthlyReturnPct == null
+      if (!i) return row.close === 100 && row.monthlyReturnPct == null
+      return (
+        row.monthlyReturnPct != null &&
+        Math.abs(row.close / prices[i - 1].close - 1 - row.monthlyReturnPct / 100) < 1e-9
+      )
+    })
+  }, 'Niespójna seria wycen okresowych')
 export const asset = z
   .object({
     ...identity,
     type: z.enum(['CRYPTO', 'STOCK', 'ETF', 'INDEX', 'COMMODITY', 'CURRENCY']),
+    description: name.optional(),
+    archive: z
+      .string()
+      .regex(/^20\d{2}q[1-4]$/)
+      .optional(),
     file: z.string().regex(/^[\w-]+\/[\w.^=-]+\.json$/),
     startDate: date,
     endDate: date,

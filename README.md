@@ -33,7 +33,30 @@ Opcjonalny update-market-data.yml działa o 05.35 UTC i na żądanie. Można go 
 - BTC-USD oraz ETH-USD pochodzą z [Coin Metrics, Inc.](https://github.com/coinmetrics/data), [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Dozwolony jest użytek niekomercyjny z podaniem źródła. Wybrano datę i dzienną cenę referencyjną PriceUSD, pominięto puste i zerowe wpisy i zmieniono CSV na JSON. Jest to wycena referencyjna, niezwiązana z zamknięciem konkretnej giełdy.
 - EURPLN i USDPLN korzystają z [kursów referencyjnych Europejskiego Banku Centralnego](https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml) zgodnie z [zasadami EBC](https://www.ecb.europa.eu/services/disclaimer/html/index.en.html). USDPLN obliczono jako liczbę PLN za EUR podzieloną przez liczbę USD za EUR. Kursy nie obejmują spreadu banku.
 - Data aktualizacji oznacza dzień zapisania serii. Ostatnie dostępne notowanie może być znacznie wcześniejsze. Aktualizator nie uzupełnia luk sztucznymi cenami. Zakresy podaje public/data/assets.json.
-- Dla S&P 500, NASDAQ 100, MSCI World lub jego ETF-u, VWCE.DE, GC=F, AAPL, MSFT i NVDA nie potwierdzono uprawnień do publicznej redystrybucji historii. Można zaimportować własne dane. Aktualizator sieciowy obejmuje wyłącznie cztery wymienione publiczne serie.
+- Dla dziennych poziomów indeksów, VWCE.DE, GC=F, AAPL, MSFT i NVDA nie potwierdzono uprawnień do publicznej redystrybucji historii. Można zaimportować własne dane.
+
+### ETF-y i złoto
+
+W Historii przycisk **Porównaj ETF-y** ustawia IVV, QQQ, ACWI i GLD na pięć lat do ostatniego wspólnego końca kwartału. Wybierz **Zmień aktywo** lub **Dodaj aktywo**, by utworzyć własne zestawienie do czterech instrumentów. Każda seria pokazuje osobną inwestycję z tym samym planem wpłat.
+
+| Symbol   | Ekspozycja                                                  |
+| -------- | ----------------------------------------------------------- |
+| IVV      | iShares Core S&P 500                                        |
+| QQQ      | Invesco QQQ, Nasdaq-100                                     |
+| ACWI     | iShares MSCI ACWI, rynki rozwinięte i wschodzące            |
+| IOO      | iShares Global 100, sto dużych spółek międzynarodowych      |
+| URTH     | iShares MSCI World, rynki rozwinięte                        |
+| IEMG     | iShares Core MSCI Emerging Markets, rynki wschodzące        |
+| IWM      | iShares Russell 2000, małe spółki amerykańskie              |
+| TLT, SHY | Obligacje skarbowe USA, odpowiednio ponad 20 lat i 1–3 lata |
+| GDX      | VanEck Gold Miners, spółki wydobywające złoto               |
+| GLD      | SPDR Gold Shares, złoto fizyczne                            |
+
+Dla dziesięciu ETF-ów akcyjnych i obligacyjnych korzystamy z [raportów SEC Form N-PORT](https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets). Pole `monthlyReturnPct` przechowuje opublikowaną miesięczną stopę całkowitego zwrotu w USD. Seria `MONTHLY_TOTAL_RETURN` ma w polu `close` indeks o początkowej wartości 100, przemnażany przez `1 + monthlyReturnPct / 100`. Wyniki uwzględniają reinwestycję dywidend i dokładność zaokrągleń raportów. Aplikacja pomija liczbę jednostek i cenę zakupu, ponieważ indeks nie zawiera giełdowych cen jednostki.
+
+Dla GLD seria `QUARTERLY_NAV` podaje kwartalne wyceny netto jednej jednostki w USD z [SEC Companyfacts dla SPDR Gold Trust](https://data.sec.gov/api/xbrl/companyfacts/CIK0001222333.json), pole `NetAssetValuePerShare`. We wszystkich tych seriach datą jest kalendarzowy koniec okresu. Wpłaty są inwestowane przy następnej dostępnej wycenie w wybranym zakresie. Między wycenami wykres utrzymuje poprzednią wartość, więc może pomijać krótkie spadki. Raporty są publikowane z opóźnieniem.
+
+`npm run update-data` sprawdza GLD oraz katalog kwartalnych archiwów SEC. Po publikacji nowego archiwum pobiera wymagane tabele z każdego kwartału od IV kw. 2019, uwzględnia najnowsze korekty i sprawdza ciągłość. `npm run update-data -- --sec` wymusza ponowne przeliczenie serii SEC, także przy korektach w istniejących archiwach.
 
 ## Import
 

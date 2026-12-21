@@ -1,24 +1,13 @@
 import { useState } from 'react'
 import { formatISO, parseISO, subYears } from 'date-fns'
-import { Plus, X, Bitcoin, ChevronDown, Search } from 'lucide-react'
+import { Plus, X, ChevronDown, ChartNoAxesCombined } from 'lucide-react'
 import { dataset } from '../../schemas'
 import type { Asset, Historical, Dataset } from '../../types'
 import { useStore } from '../../stores'
 import { Choice, Field, Tax, Toggle } from '../../components/forms/fields'
-import { IconButton, Import, Modal } from '../../components/ui/shared'
-function Coin({ symbol }: { symbol: string }) {
-  return (
-    <span className={'coin ' + (symbol === 'BTC-USD' ? 'btc' : '')}>
-      {symbol === 'BTC-USD' ? (
-        <Bitcoin size={24} strokeWidth={2.6} />
-      ) : symbol === 'ETH-USD' ? (
-        '♦'
-      ) : (
-        symbol.slice(0, 1)
-      )}
-    </span>
-  )
-}
+import { IconButton, Import } from '../../components/ui/shared'
+import { Coin, Picker } from './Picker'
+import { comparison, rangeFor, frequencyLabel } from './instruments'
 export const iso = (end: string, n: number) =>
   formatISO(subYears(parseISO(end), n), { representation: 'date' })
 export function HistoryForm({
@@ -30,39 +19,48 @@ export function HistoryForm({
   all: Asset[]
   custom: Record<string, Dataset>
 }) {
-  const [adding, show] = useState(false),
-    [search, query] = useState('')
+  const [picker, show] = useState<'add' | 'replace' | null>(null)
   const set = (patch: Partial<Historical>) => useStore.setState({ HISTORICAL: { ...p, ...patch } })
   const items = [...Object.values(custom), ...all]
   const selected = p.symbols.map((s) => items.find((a) => a.symbol === s))
   const first = selected[0]
-  const start = first && ('prices' in first ? first.prices[0].date : first.startDate)
-  const end = first && ('prices' in first ? first.prices.at(-1)!.date : first.endDate)
+  const chosen = selected.filter((a): a is Asset | Dataset => !!a)
+  const limits = rangeFor(chosen) ?? (first && rangeFor([first]))
+  const { start, end } = limits ?? {}
+  const basket = comparison.map((s) => all.find((a) => a.symbol === s)).filter((a): a is Asset => !!a)
+  const period = basket.length === 4 ? rangeFor(basket) : undefined
+  const monthly = chosen.some((a) => a.basis === 'MONTHLY_TOTAL_RETURN')
+  const quarterly = chosen.some((a) => a.basis === 'QUARTERLY_NAV')
   function add(a: Asset | Dataset, replace = false) {
     const symbols = replace ? [a.symbol] : [...p.symbols, a.symbol]
     const local = 'prices' in a
     const from = local ? a.prices[0].date : a.startDate,
       to = local ? a.prices.at(-1)!.date : a.endDate
+    const shared = !replace && rangeFor([...chosen, a])
+    const align =
+      shared && (a.basis || quarterly || monthly) && p.start <= shared.end && p.end >= shared.start
     set({
       symbols,
+      focus: 0,
       privateSymbols: symbols.filter((s) => custom[s] || (local && s === a.symbol)),
-      ...(replace || to < p.start || from > p.end ? { start: from, end: to } : {}),
+      ...(replace || to < p.start || from > p.end
+        ? { start: from, end: to }
+        : align
+          ? {
+              start: p.start < shared.start ? shared.start : p.start,
+              end: p.end > shared.end ? shared.end : p.end,
+            }
+          : {}),
     })
-    show(false)
-    query('')
+    show(null)
   }
   function importFile(text: string) {
     const d = dataset.parse(JSON.parse(text))
     if (items.some((a) => a.symbol === d.symbol)) throw Error()
     useStore.setState({ custom: { ...custom, [d.symbol]: d } })
     if (!p.symbols.includes(d.symbol)) add(d, true)
-    else show(false)
+    else show(null)
   }
-  const matches = items.filter(
-    (a) =>
-      !p.symbols.includes(a.symbol) &&
-      (a.name + ' ' + a.symbol).toLowerCase().includes(search.toLowerCase()),
-  )
   return (
     <>
       <div className="asset-list">
@@ -73,16 +71,25 @@ export function HistoryForm({
         {p.symbols.map((s, i) => (
           <div className="asset" key={s}>
             <Coin symbol={s} />
-            <div className="grow">
+            <button
+              className="grow text-left"
+              aria-label={'Wybierz zamiast ' + s}
+              onClick={() => show('replace')}
+              disabled={p.symbols.length > 1}
+            >
               <b>{selected[i]?.name ?? s}</b>
-              <small>{s}</small>
-            </div>
+              <small>
+                {s}
+                {frequencyLabel(selected[i]) && ' · ' + frequencyLabel(selected[i])}
+              </small>
+            </button>
             {p.symbols.length > 1 ? (
               <IconButton
                 label={'Usuń ' + s}
                 onClick={() =>
                   set({
                     symbols: p.symbols.filter((a) => a !== s),
+                    focus: 0,
                     privateSymbols: p.privateSymbols.filter((a) => a !== s),
                   })
                 }
@@ -93,8 +100,7 @@ export function HistoryForm({
               <IconButton
                 label="Zmień aktywo"
                 onClick={() => {
-                  query('')
-                  show(true)
+                  show('replace')
                 }}
               >
                 <ChevronDown />
@@ -106,46 +112,53 @@ export function HistoryForm({
           <button
             className="add"
             onClick={() => {
-              query('')
-              show(true)
+              show('add')
             }}
           >
             <Plus size={18} /> Dodaj aktywo
           </button>
         )}
+
+        {period && p.symbols.join() !== comparison.join() && (
+          <button
+            className="basket"
+            aria-label="Porównaj ETF-y"
+            onClick={() =>
+              set({
+                symbols: [...comparison],
+                privateSymbols: [],
+                focus: 0,
+                start: iso(period.end, 5) > period.start ? iso(period.end, 5) : period.start,
+                end: period.end,
+              })
+            }
+          >
+            <ChartNoAxesCombined size={18} />
+            <span>
+              Porównaj ETF-y<small>S&P 500 · Nasdaq-100 · Świat · Złoto</small>
+            </span>
+          </button>
+        )}
       </div>
-      {adding && (
-        <Modal title="Wybierz aktywo" close={() => show(false)}>
-          <div className="grid gap-3 pt-3">
-            <label className="box">
-              <Search />
-              <input
-                placeholder="Szukaj nazwy lub symbolu"
-                aria-label="Szukaj aktywa"
-                value={search}
-                onChange={(e) => query(e.target.value)}
-              />
-            </label>
-            {matches.map((a) => (
-              <div className="asset" key={a.symbol}>
-                <Coin symbol={a.symbol} />
-                <div className="grow">
-                  {a.name}
-                  <small>{a.symbol}</small>
-                </div>
-                <button onClick={() => add(a, true)}>Zastąp</button>
-                <IconButton label={'Dodaj ' + a.name} onClick={() => add(a)}>
-                  <Plus />
-                </IconButton>
-              </div>
-            ))}
-            {!matches.length && <p>Brak innych pasujących aktywów.</p>}
-            <Import label="Importuj notowania JSON" onFile={importFile} />
-            <small>
-              Import zastępuje wybór. Dodasz też inne aktywa z listy. Plik pozostaje w pamięci tej karty.
-            </small>
-          </div>
-        </Modal>
+      {picker && (
+        <Picker
+          items={items.filter((a) => !p.symbols.includes(a.symbol))}
+          replace={picker === 'replace'}
+          add={add}
+          close={() => show(null)}
+          onFile={importFile}
+        />
+      )}
+      {monthly && (
+        <p className="note">
+          Miesięczne wyniki ETF-ów obejmują reinwestycję dywidend. Zakupy odbywają się na koniec
+          miesiąca.
+        </p>
+      )}
+      {quarterly && (
+        <p className="note">
+          GLD ma wyceny kwartalne. Wpłaty z kwartału trafiają do funduszu razem przy najbliższej wycenie.
+        </p>
       )}
       <Choice
         label="Strategia"
@@ -201,7 +214,7 @@ export function HistoryForm({
             return (
               <button
                 key={n}
-                disabled={!end}
+                disabled={!end || !!(n && from && start && from < start && (monthly || quarterly))}
                 aria-pressed={p.start === from && p.end === end}
                 onClick={() => set({ start: from, end })}
               >
@@ -227,7 +240,13 @@ export function HistoryForm({
         </div>
       </div>
       <Tax value={p.tax} set={(tax) => set({ tax })} />
-      <Toggle label="Reinwestuj dywidendy" value={p.reinvest} set={(reinvest) => set({ reinvest })} />
+      {chosen.some((a) => !a.basis) && (
+        <Toggle
+          label={monthly ? 'Reinwestuj dywidendy pozostałych aktywów' : 'Reinwestuj dywidendy'}
+          value={p.reinvest}
+          set={(reinvest) => set({ reinvest })}
+        />
+      )}
       <Field label="Prowizja od zakupu" suffix="%" max={20} value={p.fee} set={(fee) => set({ fee })} />
       <Import label="Importuj notowania JSON" onFile={importFile} />
     </>

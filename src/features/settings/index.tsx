@@ -46,6 +46,22 @@ export function Settings({ close }: { close: () => void }) {
         </p>
         <h3>Dane i licencje</h3>
         <p>
+          Fundusze · publiczne sprawozdania SEC. Dla ETF-ów akcyjnych i obligacyjnych stosujemy
+          miesięczne zwroty całkowite z{' '}
+          <a
+            href="https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Form N-PORT
+          </a>
+          . Dla{' '}
+          <a href="https://www.sec.gov/edgar/browse/?CIK=1222333" target="_blank" rel="noreferrer">
+            SPDR Gold Trust
+          </a>{' '}
+          stosujemy kwartalne wyceny netto. Publikacja następuje z opóźnieniem.
+        </p>
+        <p>
           BTC i ETH · Coin Metrics, Inc. ·{' '}
           <a href="https://github.com/coinmetrics/data" target="_blank" rel="noreferrer">
             PriceUSD

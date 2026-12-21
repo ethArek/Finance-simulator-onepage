@@ -1,6 +1,7 @@
 import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { secData } from './sec'
 import { assets, read } from './validate-data'
 import { dataset, manifest, price } from '../src/schemas'
 import type { Asset, Dataset, Price } from '../src/types'
@@ -9,7 +10,8 @@ const download = (url: string) =>
     encoding: 'utf8',
     maxBuffer: 32 * 1024 * 1024,
   })
-const correction = process.argv[2]
+const rebuild = process.argv[2] === '--sec'
+const correction = rebuild ? undefined : process.argv[2]
 const today = new Date().toISOString().slice(0, 10)
 function save(file: string, value: unknown) {
   const path = 'public/data/' + file
@@ -57,11 +59,35 @@ function attempt(task: () => void) {
     process.exitCode = 1
   }
 }
-if (correction) {
+function updateFunds() {
+  const changes = secData(assets, today, rebuild ? process.argv[3] : undefined, rebuild)
+  const next = manifest.parse([
+    ...assets.filter((a) => !changes.some((c) => c.entry.symbol === a.symbol)),
+    ...changes.map((c) => c.entry),
+  ])
+  let changed = false
+  for (const { entry, data } of changes) {
+    const prior = assets.find((a) => a.symbol === entry.symbol)
+    if (
+      prior &&
+      JSON.stringify(prior) === JSON.stringify(entry) &&
+      JSON.stringify(read(prior.file).prices) === JSON.stringify(data.prices)
+    )
+      continue
+    save(entry.file, data)
+    changed = true
+    console.log(entry.symbol, entry.startDate, entry.endDate, data.prices.length, 'wycen')
+  }
+  if (changed) save('assets.json', next)
+  else console.log('SEC · brak zmian')
+}
+if (rebuild) updateFunds()
+else if (correction) {
   // Only use this option for data cleared for publication.
   const patch = dataset.parse(JSON.parse(readFileSync(correction, 'utf8')))
   const asset = assets.find((a) => a.symbol === patch.symbol)
   if (!asset || asset.currency !== patch.currency) throw Error('Nieznane aktywo lub waluta')
+  if (asset.basis) throw Error('Serie SEC są odbudowywane przez npm run update-data -- --sec')
   if (read(asset.file).source !== patch.source) throw Error('Niezgodne źródło korekty')
   update(asset, patch.source, patch.prices)
 } else {
@@ -112,4 +138,5 @@ if (correction) {
       )
     }
   })
+  attempt(updateFunds)
 }

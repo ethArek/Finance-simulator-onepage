@@ -31,6 +31,13 @@ export default function History() {
   }, [p, btc])
   const item = results[focus] ?? results[0],
     r = item?.result
+  const monthly = item?.basis === 'MONTHLY_TOTAL_RETURN'
+  const hasMonthly = assets.some((a) => a.basis === 'MONTHLY_TOTAL_RETURN')
+  const hasQuarterly = assets.some((a) => a.basis === 'QUARTERLY_NAV')
+  const label =
+    item?.basis || results.length > 1
+      ? 'Wartość portfela · ' + (p.strategy === 'compare' ? item.name : item.symbol)
+      : 'Wartość portfela'
   const fmt = (n: number) => money(n, currency)
   const { rows, series } = useMemo(() => {
     const map = new Map<string, Point>(),
@@ -60,11 +67,17 @@ export default function History() {
   const summary: Summary | undefined =
     r && !loading
       ? {
-          label: 'Wartość portfela',
+          label,
           value: r.value,
           capital: r.capital,
           currency,
-          detail: item.name.slice(0, 65) + ' · ' + p.start + ' – ' + p.end,
+          detail:
+            item.name.slice(0, 54) +
+            (item.basis ? ' (' + item.symbol + ')' : '') +
+            ' · ' +
+            r.days[0].date +
+            ' – ' +
+            r.days.at(-1)!.date,
         }
       : undefined
   const sorted = r?.years.toSorted((a, b) => a.rate - b.rate) ?? []
@@ -89,7 +102,7 @@ export default function History() {
         r ? (
           <Hero
             summary={{
-              label: 'Wartość portfela',
+              label,
               value: r.value,
               capital: r.capital,
               currency,
@@ -151,6 +164,26 @@ export default function History() {
       {r && (
         <>
           {status}
+          {(hasMonthly || hasQuarterly) && (
+            <div className="card etf-info note">
+              {hasMonthly && (
+                <p>
+                  <b>ETF-y akcyjne i obligacyjne</b> · Miesięczne stopy zwrotu z reinwestycją dywidend.
+                  Zakupy na koniec miesiąca.
+                </p>
+              )}
+              {hasQuarterly && (
+                <p>
+                  <b>GLD · złoto</b> · Kwartalna wycena aktywów netto na jednostkę. Wpłaty z kwartału są
+                  inwestowane razem na jego koniec.
+                </p>
+              )}
+              <p>
+                Wykres zachowuje ostatnią wycenę do kolejnej obserwacji. Obsunięcia między wycenami nie
+                są widoczne.
+              </p>
+            </div>
+          )}
           {results.length > 1 && (
             <>
               <label className="card caption pad">
@@ -170,9 +203,10 @@ export default function History() {
               <Table
                 open
                 title="Porównanie inwestycji"
-                heads={['Aktywo', 'Wpłacono', 'Wartość', 'Zysk netto', 'ROI']}
+                heads={['Aktywo', 'Zakres wycen', 'Wpłacono', 'Wartość', 'Zysk netto', 'ROI (%)']}
                 raw={results.map(({ name, result: a }) => [
                   name,
+                  a.days[0].date + ' – ' + a.days.at(-1)!.date,
                   a.capital,
                   a.value,
                   a.net,
@@ -180,6 +214,9 @@ export default function History() {
                 ])}
                 rows={results.map(({ name, result: a }) => [
                   name,
+                  dateLabel(a.days[0].date, 'dd.MM.yy') +
+                    ' – ' +
+                    dateLabel(a.days.at(-1)!.date, 'dd.MM.yy'),
                   fmt(a.capital),
                   fmt(a.value),
                   fmt(a.net),
@@ -220,9 +257,10 @@ export default function History() {
               ['Zysk brutto', fmt(r.gross), tone(r.gross)],
               ['Podatek', fmt(r.tax)],
               ['Prowizje', fmt(r.fees)],
-              ['Śr. cena zakupu', fmt(r.average)],
-              ['Jednostki', num(r.units, 6)],
+              monthly ? ['Dane', 'Miesięczne'] : ['Śr. cena zakupu', fmt(r.average)],
+              monthly ? ['Dywidendy', 'Wliczone'] : ['Jednostki', num(r.units, 6)],
               ['Pierwszy zakup', dateLabel(r.days[0].date)],
+              ['Ostatnia wycena', dateLabel(r.days.at(-1)!.date)],
               ['Najlepszy rok · ' + best.year, percent(best.rate, true), tone(best.rate)],
               ['Najgorszy rok · ' + worst.year, percent(worst.rate, true), tone(worst.rate)],
             ]}
@@ -244,8 +282,8 @@ export default function History() {
             <h2>Źródła i założenia</h2>
             {assets.map((a) => (
               <p key={a.symbol}>
-                {a.name} · {a.source} · aktualizacja {dateLabel(a.lastUpdated)} · notowania do{' '}
-                {dateLabel(a.prices.at(-1)!.date)}
+                {a.name} ({a.symbol}) · {a.source} · aktualizacja {dateLabel(a.lastUpdated)} · notowania
+                do {dateLabel(a.prices.at(-1)!.date)}
               </p>
             ))}
             {assets.some((a) => a.currency !== p.currency) && (
@@ -257,11 +295,15 @@ export default function History() {
             <p>
               Każde aktywo otrzymuje osobny budżet. Portfel i stopy zwrotu są przed podatkiem przy
               sprzedaży.{' '}
-              {r.adjusted
-                ? 'Skorygowane ceny obejmują reinwestycję.'
-                : p.reinvest
-                  ? 'Dywidendy są reinwestowane według danych pliku.'
-                  : 'Dywidendy pozostają w gotówce.'}{' '}
+              {monthly
+                ? 'Stopy zwrotu z raportów SEC przeliczono na indeks o wartości początkowej 100. Nie odzwierciedla on ceny jednostki ETF.'
+                : item.basis === 'QUARTERLY_NAV'
+                  ? 'Wyceny GLD pochodzą ze sprawozdań kwartalnych i rocznych.'
+                  : r.adjusted
+                    ? 'Skorygowane ceny obejmują reinwestycję.'
+                    : p.reinvest
+                      ? 'Dywidendy są reinwestowane według danych pliku.'
+                      : 'Dywidendy pozostają w gotówce.'}{' '}
               Wykres procentowy pokazuje ROI. Skrajne lata mogą być niepełne.
             </p>
           </div>
