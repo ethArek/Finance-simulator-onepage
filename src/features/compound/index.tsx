@@ -134,7 +134,6 @@ export default function Capital() {
   const years = base.rows.filter((row) => row.month % 12 === 0)
   return (
     <Calculator
-      title="Procent składany"
       sim={{ type: 'COMPOUND', params: p }}
       summary={summary}
       form={form}

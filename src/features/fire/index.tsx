@@ -66,7 +66,6 @@ export default function FireView() {
   )
   return (
     <Calculator
-      title="Kalkulator FIRE"
       sim={{ type: 'FIRE', params: p }}
       form={form}
       summary={summary}

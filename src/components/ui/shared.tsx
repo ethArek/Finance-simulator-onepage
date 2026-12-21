@@ -1,19 +1,9 @@
-import { useId, useState, type ReactNode, type ComponentProps } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { Dialog, Popover } from 'radix-ui'
 import { CircleHelp, Download, Upload, X } from 'lucide-react'
-import { Button } from './button'
+import { Button, IconButton } from './button'
 import { csv } from '../../utils/format'
-export function IconButton({
-  label,
-  children,
-  ...rest
-}: { label: string } & ComponentProps<typeof Button>) {
-  return (
-    <Button size="icon" variant="ghost" title={label} aria-label={label} {...rest}>
-      {children}
-    </Button>
-  )
-}
+export { IconButton } from './button'
 export function Modal({
   title,
   children,

@@ -1194,7 +1194,13 @@ input[type='range']::-webkit-slider-thumb {
     height: calc(clamp(258px, 31vh, 350px) + 143px);
   }
 }
+.view > :not(.title) {
+  flex-basis: 100%;
+  min-width: 0;
+}
 .view {
-  display: flow-root;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   min-height: 100svh;
 }

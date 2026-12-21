@@ -18,9 +18,6 @@ export default function SavedView() {
   const compared = items.filter((i) => selected.includes(i.id))
   return (
     <>
-      <div className="title">
-        <h1>Zapisane symulacje</h1>
-      </div>
       <div className="flex flex-wrap gap-3 mb-5">
         <Import
           label="Importuj symulacje"

@@ -81,7 +81,6 @@ export default function History() {
   )
   return (
     <Calculator
-      title="Symulator historyczny"
       sim={{ type: 'HISTORICAL', params: p }}
       form={form}
       summary={summary}

@@ -1,24 +1,38 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { History, ChartNoAxesCombined, Flame, Bookmark, Sun, Moon, Settings as Gear } from 'lucide-react'
 import { useStore } from './stores'
-import { Settings } from './features/settings'
-import { IconButton } from './components/ui/shared'
+import { IconButton } from './components/ui/button'
 import { Update } from './components/layout/Update'
+const Settings = lazy(() => import('./features/settings').then((m) => ({ default: m.Settings })))
 const tabs = [
   {
     id: 'historia',
+    title: 'Symulator historyczny',
     label: 'Historia',
     Icon: History,
     View: lazy(() => import('./features/historical')),
   },
   {
     id: 'kapital',
+    title: 'Procent składany',
     label: 'Kapitał',
     Icon: ChartNoAxesCombined,
     View: lazy(() => import('./features/compound')),
   },
-  { id: 'fire', label: 'FIRE', Icon: Flame, View: lazy(() => import('./features/fire')) },
-  { id: 'zapisane', label: 'Zapisane', Icon: Bookmark, View: lazy(() => import('./features/saved')) },
+  {
+    id: 'fire',
+    title: 'Kalkulator FIRE',
+    label: 'FIRE',
+    Icon: Flame,
+    View: lazy(() => import('./features/fire')),
+  },
+  {
+    id: 'zapisane',
+    title: 'Zapisane symulacje',
+    label: 'Zapisane',
+    Icon: Bookmark,
+    View: lazy(() => import('./features/saved')),
+  },
 ]
 export default function App() {
   const [hash, route] = useState(window.location.hash.slice(1)),
@@ -75,7 +89,16 @@ export default function App() {
           </p>
         )}
         <div className="view">
-          <Suspense fallback={<div className="card skeleton page-skeleton">Wczytywanie…</div>}>
+          <div className="title min-h-[44px] grow">
+            <h1>{active.title}</h1>
+          </div>
+          <Suspense
+            fallback={
+              <div className="card skeleton page-skeleton" role="status">
+                Wczytywanie…
+              </div>
+            }
+          >
             <active.View />
           </Suspense>
         </div>
@@ -84,7 +107,11 @@ export default function App() {
           gwarancji przyszłych zwrotów.
         </footer>
       </main>
-      {settings && <Settings close={() => show(false)} />}
+      {settings && (
+        <Suspense fallback={null}>
+          <Settings close={() => show(false)} />
+        </Suspense>
+      )}
     </>
   )
 }

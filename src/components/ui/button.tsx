@@ -27,3 +27,14 @@ export function Button({
   const Comp = asChild ? Slot.Root : 'button'
   return <Comp className={cn(buttonVariants({ variant, size, className }))} {...props} />
 }
+export function IconButton({
+  label,
+  children,
+  ...rest
+}: { label: string } & ComponentProps<typeof Button>) {
+  return (
+    <Button size="icon" variant="ghost" title={label} aria-label={label} {...rest}>
+      {children}
+    </Button>
+  )
+}

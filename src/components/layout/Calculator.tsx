@@ -37,7 +37,6 @@ export function Hero({
   )
 }
 export function Calculator({
-  title,
   sim,
   summary,
   form,
@@ -46,7 +45,6 @@ export function Calculator({
   children,
   onReset,
 }: {
-  title: string
   sim: Simulation
   summary?: Summary
   form: ReactNode
@@ -67,7 +65,6 @@ export function Calculator({
   return (
     <>
       <div className="title">
-        <h1>{title}</h1>
         <Button
           disabled={!summary}
           onClick={() => {
