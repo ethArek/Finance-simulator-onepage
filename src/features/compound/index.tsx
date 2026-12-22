@@ -28,6 +28,13 @@ export default function Capital() {
     label: real ? 'Realna wartość portfela' : 'Wartość portfela',
     detail: p.years + ' lat · ' + p.rate + '% rocznie' + (real ? ' · realnie' : ''),
   }
+  const nominalTip =
+    'Tyle wyniesie wartość portfela na koniec symulacji przed podatkiem, bez korekty o inflację.'
+  const realTip = `Za końcowe ${money(r.value)} kupisz tyle, co dziś za ${money(r.real)}. To wartość przed podatkiem przy założonej inflacji ${percent(p.inflation / 100)} rocznie.`
+  const gainTip = `W dzisiejszych cenach portfel jest wart ${money(r.real)}, a suma wpłat to ${money(r.realCapital)}. Różnica wynosi ${money(r.realGain)} przed podatkiem. Każdą wpłatę przeliczamy według jej daty.`
+  const interestTip =
+    'Wartość portfela pomniejszona o kapitał początkowy i wszystkie dopłaty, przed podatkiem i bez korekty o inflację.'
+  const spreadTip = `Różnicę podajesz w punktach procentowych. Dla tej symulacji roczne stopy zwrotu wynoszą od ${percent((p.rate - p.spread) / 100)} do ${percent((p.rate + p.spread) / 100)}, a bazowa to ${percent(p.rate / 100)}.`
   const form = (
     <>
       <Field
@@ -56,6 +63,7 @@ export default function Capital() {
       />
       <Field
         label="Roczna stopa zwrotu"
+        tip="Zakładany zwrot przed inflacją i podatkiem. Co miesiąc naliczamy 1/12 tej stopy. Przy miesięcznej kapitalizacji odsetki też zaczynają zarabiać."
         value={p.rate}
         set={(rate) => set({ rate })}
         min={-50}
@@ -66,6 +74,7 @@ export default function Capital() {
       />
       <Field
         label="Inflacja"
+        tip="Średnia roczna zmiana cen. Przy inflacji 10% za 1 100 zł za rok kupisz tyle, co dziś za 1 000 zł."
         value={p.inflation}
         set={(inflation) => set({ inflation })}
         min={-10}
@@ -76,6 +85,7 @@ export default function Capital() {
       />
       <Choice
         label="Coroczny wzrost wpłaty"
+        tip="Co 12 miesięcy zmieniamy wysokość kolejnych wpłat. Wybierz „Inflacja”, aby zachować ich siłę nabywczą z roku na rok."
         options={[
           ['none', 'Brak'],
           ['custom', 'Własny'],
@@ -98,6 +108,7 @@ export default function Capital() {
       )}
       <Choice
         label="Kapitalizacja"
+        tip="Określa, kiedy odsetki dołączają do kapitału i same zaczynają zarabiać. Przy rocznej kapitalizacji wpłaty w trakcie roku zarabiają za miesiące, w których były zainwestowane."
         options={[
           ['monthly', 'Miesięczna'],
           ['annual', 'Roczna'],
@@ -107,6 +118,7 @@ export default function Capital() {
       />
       <Choice
         label="Moment wpłaty w miesiącu"
+        tip="Wpłata na początku miesiąca zarabia już w tym miesiącu. Wpłata na końcu zaczyna zarabiać w kolejnym."
         options={[
           ['start', 'Początek'],
           ['end', 'Koniec'],
@@ -117,6 +129,7 @@ export default function Capital() {
       <Tax value={p.tax} set={(tax) => set({ tax })} />
       <Field
         label="Różnica między scenariuszami"
+        tip={spreadTip}
         value={p.spread}
         set={(spread) => set({ spread })}
         suffix="p.p."
@@ -129,7 +142,12 @@ export default function Capital() {
   const series = [
     { key: 'start', label: 'Kapitał początkowy', color: '#638cfa' },
     { key: 'pay', label: 'Wpłaty', color: '#976aff' },
-    { key: 'gain', label: real ? 'Wynik realny' : 'Odsetki', color: '#10b981' },
+    {
+      key: 'gain',
+      label: real ? 'Wynik realny' : 'Odsetki',
+      tip: real ? gainTip : interestTip,
+      color: '#10b981',
+    },
   ]
   const years = base.rows.filter((row) => row.month % 12 === 0)
   return (
@@ -140,6 +158,10 @@ export default function Capital() {
       hero={
         <Hero
           summary={summary}
+          tip={
+            (real ? realTip : nominalTip) +
+            (r[capital] ? ' Procent pokazuje łączny wynik względem wpłat w tym samym ujęciu.' : '')
+          }
           gain={r[gain]}
           badge={r[capital] ? percent(r[gain] / r[capital], true) : '—'}
         >
@@ -179,19 +201,45 @@ export default function Capital() {
     >
       <Stats
         items={[
-          ['Nominalnie', money(r.value)],
-          ['Realnie', money(r.real)],
-          ['Zysk netto', money(r.net), tone(r.net)],
-          ['Podatek', money(r.tax)],
-          ['Odsetki brutto', money(r.interest)],
-          ['Realny zysk', money(r.realGain), tone(r.realGain)],
-          ['Pierwszy milion', base.million === null ? 'Nie osiągnięto' : period(base.million)],
-          ['Suma wpłat', money(r.capital)],
+          ['Nominalnie', money(r.value), undefined, nominalTip],
+          ['Realnie', money(r.real), undefined, realTip],
+          [
+            'Zysk netto',
+            money(r.net),
+            tone(r.net),
+            'Odsetki po odjęciu podatku. To kwota nominalna, więc jej siła nabywcza zależy od inflacji.',
+          ],
+          [
+            'Podatek',
+            money(r.tax),
+            undefined,
+            p.tax
+              ? '19% dodatniego zysku nominalnego przy wypłacie. Zysk nominalny może podlegać opodatkowaniu nawet przy realnej stracie.'
+              : 'W tej symulacji wybrano zwolnienie z podatku od zysku.',
+          ],
+          ['Odsetki brutto', money(r.interest), undefined, interestTip],
+          ['Realny zysk', money(r.realGain), tone(r.realGain), gainTip],
+          [
+            'Pierwszy milion',
+            base.million === null ? 'Nie osiągnięto' : period(base.million),
+            undefined,
+            'Pierwszy moment, gdy portfel osiąga co najmniej milion złotych nominalnie, przed podatkiem. Zmiana widoku na realny nie zmienia tego terminu.',
+          ],
+          [
+            'Suma wpłat',
+            money(r.capital),
+            undefined,
+            `Kapitał początkowy i dopłaty w kwotach nominalnych. Po przeliczeniu każdej wpłaty na dzisiejsze ceny to ${money(r.realCapital)}.`,
+          ],
         ]}
       />
       <Table
         open
         title="Scenariusze"
+        tip={
+          spreadTip +
+          (real ? ' Kwoty pokazujemy w dzisiejszych cenach.' : ' Kwoty pokazujemy nominalnie.')
+        }
         heads={['Scenariusz', 'Stopa', 'Wartość końcowa']}
         rows={[low, base, high].map((s, i) => [
           ['Pesymistyczny', 'Bazowy', 'Optymistyczny'][i],
@@ -201,6 +249,7 @@ export default function Capital() {
       />
       <Table
         title="Rok po roku"
+        tip="Każdy wiersz pokazuje stan na koniec danego roku. Wpłaty i odsetki liczymy od początku inwestycji. Podatek dotyczy wypłaty całości w tym momencie."
         heads={['Rok', 'Suma wpłat', 'Odsetki', 'Nominalnie', 'Realnie', 'Podatek']}
         rows={years.map((v) => [
           v.month / 12,

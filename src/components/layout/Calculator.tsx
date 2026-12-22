@@ -3,18 +3,20 @@ import { Bookmark, RotateCcw, SlidersHorizontal, TrendingDown, TrendingUp } from
 import { useStore, defaults } from '../../stores'
 import { money, tone } from '../../utils/format'
 import { Button } from '../ui/button'
-import { IconButton, Modal } from '../ui/shared'
+import { IconButton, Modal, Tip } from '../ui/shared'
 import type { Simulation, Summary } from '../../types'
 import Artwork from './Artwork'
 export function Hero({
   summary,
   gain,
   badge,
+  tip,
   children,
 }: {
   summary: Summary
   gain: number
   badge: string
+  tip: string
   children: ReactNode
 }) {
   const Trend = gain >= 0 ? TrendingUp : TrendingDown
@@ -23,7 +25,10 @@ export function Hero({
     <section className="card hero">
       <Artwork />
       <div className="relative">
-        <div className="hero-label">{summary.label}</div>
+        <div className="hero-label">
+          {summary.label}
+          <Tip label={summary.label} text={tip} />
+        </div>
         <div className="big">
           <strong className={amount.length > 16 ? 'long' : ''}>{amount}</strong>
           <span className={'badge ' + tone(gain)}>

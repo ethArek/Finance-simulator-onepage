@@ -10,11 +10,11 @@ import {
   CartesianGrid,
   ReferenceLine,
 } from 'recharts'
-import { IconButton, Modal } from '../ui/shared'
+import { IconButton, Modal, Tip } from '../ui/shared'
 import { sample } from '../../utils/sample'
 import { num, dateLabel } from '../../utils/format'
 import type { ReactNode } from 'react'
-export type Series = { key: string; label: string; color?: string; dash?: boolean }
+export type Series = { key: string; label: string; color?: string; dash?: boolean; tip?: string }
 export type Point = { x: string; [key: string]: string | number | undefined }
 const palette = ['#976aff', '#31c6aa', '#f9af54', '#60a5fa', '#ed74b5', '#a3e635', '#ef706b', '#c4b5fd']
 export default function Chart({
@@ -88,25 +88,27 @@ export default function Chart({
         </div>
         <div className="legend">
           {series.map((s, i) => (
-            <button
-              key={s.key}
-              aria-pressed={active.some((line) => line.key === s.key)}
-              onClick={() =>
-                hide(
-                  hidden.includes(s.key)
-                    ? hidden.filter((k) => k !== s.key)
-                    : active.length > 1
-                      ? [...hidden, s.key]
-                      : hidden,
-                )
-              }
-            >
-              <i
-                className={s.dash ? 'dashed' : ''}
-                style={{ color: s.color ?? palette[i % palette.length] }}
-              />
-              {s.label}
-            </button>
+            <div className="legend-item" key={s.key}>
+              <button
+                aria-pressed={active.some((line) => line.key === s.key)}
+                onClick={() =>
+                  hide(
+                    hidden.includes(s.key)
+                      ? hidden.filter((k) => k !== s.key)
+                      : active.length > 1
+                        ? [...hidden, s.key]
+                        : hidden,
+                  )
+                }
+              >
+                <i
+                  className={s.dash ? 'dashed' : ''}
+                  style={{ color: s.color ?? palette[i % palette.length] }}
+                />
+                {s.label}
+              </button>
+              {s.tip && <Tip label={s.label} text={s.tip} />}
+            </div>
           ))}
         </div>
         <div className="plot">

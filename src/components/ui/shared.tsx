@@ -1,5 +1,5 @@
-import { useId, useState, type ReactNode } from 'react'
-import { Dialog, Popover } from 'radix-ui'
+import { useId, useState, useRef, type ReactNode } from 'react'
+import { Dialog, Tooltip } from 'radix-ui'
 import { CircleHelp, Download, Upload, X } from 'lucide-react'
 import { Button, IconButton } from './button'
 import { csv } from '../../utils/format'
@@ -37,18 +37,52 @@ export function Modal({
     </Dialog.Root>
   )
 }
-export function Tip({ text }: { text: string }) {
+export function Tip({ label, text }: { label: string; text: string }) {
+  const [open, setOpen] = useState(false)
+  const clicked = useRef(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  function change(next: boolean) {
+    if (!next) clicked.current = false
+    setOpen(next)
+  }
   return (
-    <Popover.Root>
-      <Popover.Trigger aria-label="Wyjaśnienie" className="tip">
-        <CircleHelp size={15} />
-      </Popover.Trigger>
-      <Popover.Portal>
-        <Popover.Content sideOffset={4} collisionPadding={14} className="bubble">
+    <Tooltip.Root open={open} onOpenChange={change}>
+      <Tooltip.Trigger
+        ref={trigger}
+        type="button"
+        className="tip"
+        aria-label={'Wyjaśnij: ' + label}
+        onPointerDown={(event) => {
+          // Keep a hovered tooltip visible through the first click.
+          if (open) event.preventDefault()
+        }}
+        onClick={(event) => {
+          // Radix normally dismisses on click. A tap must also work without hover.
+          event.preventDefault()
+          clicked.current = !clicked.current
+          change(clicked.current)
+        }}
+      >
+        <CircleHelp size={16} aria-hidden="true" />
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content
+          className="bubble explanation"
+          sideOffset={1}
+          collisionPadding={12}
+          hideWhenDetached
+          onPointerDownOutside={(event) => {
+            // The trigger is outside the portal. Let its click handle the toggle once.
+            if (event.target instanceof Node && trigger.current?.contains(event.target))
+              event.preventDefault()
+          }}
+        >
+          <strong>{label}</strong>
           {text}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+          <Tooltip.Arrow width={12} height={6} />
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   )
 }
 export function Seg<T extends string>({
@@ -115,7 +149,7 @@ export function Stats({ items }: { items: Metric[] }) {
         <div key={name}>
           <span className="sub">
             {name}
-            {tip && <Tip text={tip} />}
+            {tip && <Tip label={name} text={tip} />}
           </span>
           <strong className={color}>{value}</strong>
         </div>
@@ -129,16 +163,19 @@ export function Table({
   rows,
   raw,
   open = false,
+  tip,
 }: {
   title: string
   heads: string[]
   rows: (string | number)[][]
   raw?: (string | number)[][]
   open?: boolean
+  tip?: string
 }) {
   return (
-    <details className="card" open={open}>
+    <details className={tip ? 'card explained-table' : 'card'} open={open}>
       <summary>{title}</summary>
+      {tip && <Tip label={title} text={tip} />}
       <div className="table-box">
         <table>
           <thead>

@@ -5,7 +5,7 @@ import { dataset } from '../../schemas'
 import type { Asset, Historical, Dataset } from '../../types'
 import { useStore } from '../../stores'
 import { Choice, Field, Tax, Toggle } from '../../components/forms/fields'
-import { IconButton, Import } from '../../components/ui/shared'
+import { IconButton, Import, Tip } from '../../components/ui/shared'
 import { Coin, Picker } from './Picker'
 import { comparison, rangeFor, frequencyLabel } from './instruments'
 export const iso = (end: string, n: number) =>
@@ -65,7 +65,13 @@ export function HistoryForm({
     <>
       <div className="asset-list">
         <div className="flex justify-between">
-          <span>Aktywa</span>
+          <span>
+            Aktywa
+            <Tip
+              label="Aktywa"
+              text="Każde aktywo otrzymuje cały podany budżet. Możesz porównać do czterech osobnych inwestycji. ETF to fundusz notowany na giełdzie."
+            />
+          </span>
           <span className="sub">{p.symbols.length} / 4</span>
         </div>
         {p.symbols.map((s, i) => (
@@ -162,6 +168,7 @@ export function HistoryForm({
       )}
       <Choice
         label="Strategia"
+        tip="Jednorazowo inwestujesz całą kwotę na początku. DCA oznacza regularne zakupy za ustaloną kwotę. Opcja „Porównaj” zestawia oba sposoby przy tej samej sumie wpłat."
         options={[
           ['once', 'Jednorazowo'],
           ['dca', 'DCA'],
@@ -171,7 +178,12 @@ export function HistoryForm({
         set={(strategy) => set({ strategy })}
       />
       <div className="with-select">
-        <Field label="Kapitał początkowy" value={p.initial} set={(initial) => set({ initial })}>
+        <Field
+          label="Kapitał początkowy"
+          tip="Pierwsza wpłata w wybranej walucie. Gdy aktywo jest wyceniane w innej walucie, na wynik wpływa też zmiana kursu. Używamy ostatniego dostępnego kursu z dnia wyceny lub wcześniejszego."
+          value={p.initial}
+          set={(initial) => set({ initial })}
+        >
           <select
             aria-label="Waluta"
             value={p.currency}
@@ -187,6 +199,7 @@ export function HistoryForm({
         <>
           <Field
             label="Regularna wpłata"
+            tip="Pierwsza dopłata przypada po jednym pełnym okresie. Jeśli w tym dniu nie ma wyceny, zakup czeka na najbliższą dostępną. Daty kolejnych dopłat pozostają bez zmian."
             value={p.payment}
             set={(payment) => set({ payment })}
             suffix={p.currency}
@@ -207,7 +220,13 @@ export function HistoryForm({
         </>
       )}
       <div className="caption">
-        Okres inwestycji
+        <div>
+          Okres inwestycji
+          <Tip
+            label="Okres inwestycji"
+            text="1Y oznacza ostatni rok danych, 3Y ostatnie trzy lata. Max wybiera pełny dostępny zakres. Zakupy i wycena końcowa korzystają tylko z danych w wybranym okresie."
+          />
+        </div>
         <div className="presets">
           {[1, 3, 5, 10, 0].map((n) => {
             const from = n && end ? iso(end, n) : start
@@ -243,11 +262,19 @@ export function HistoryForm({
       {chosen.some((a) => !a.basis) && (
         <Toggle
           label={monthly ? 'Reinwestuj dywidendy pozostałych aktywów' : 'Reinwestuj dywidendy'}
+          tip="Reinwestycja przeznacza dywidendę na zakup kolejnych jednostek. Jeśli ją wyłączysz, dywidendy z pliku pozostają w gotówce. Miesięczne wyniki ETF-ów już zawierają reinwestycję."
           value={p.reinvest}
           set={(reinvest) => set({ reinvest })}
         />
       )}
-      <Field label="Prowizja od zakupu" suffix="%" max={20} value={p.fee} set={(fee) => set({ fee })} />
+      <Field
+        label="Prowizja od zakupu"
+        tip="Prowizję potrącamy z każdej wpłaty przed zakupem. Przy 1% prowizji z 1 000 zł inwestujesz 990 zł."
+        suffix="%"
+        max={20}
+        value={p.fee}
+        set={(fee) => set({ fee })}
+      />
       <Import label="Importuj notowania JSON" onFile={importFile} />
     </>
   )

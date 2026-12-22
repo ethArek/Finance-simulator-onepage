@@ -101,6 +101,7 @@ export default function History() {
       hero={
         r ? (
           <Hero
+            tip={`Wartość wybranej inwestycji po prowizjach, przed podatkiem przy sprzedaży. Procent to ROI za cały okres. Zysk netto uwzględnia podatek w wysokości ${fmt(r.tax)}.`}
             summary={{
               label,
               value: r.value,
@@ -203,6 +204,7 @@ export default function History() {
               <Table
                 open
                 title="Porównanie inwestycji"
+                tip="Każdy wiersz to osobna inwestycja. Sprawdź daty pierwszego zakupu i ostatniej wyceny, bo aktywa mogą mieć różne zakresy danych. ROI pokazuje wynik przed podatkiem."
                 heads={['Aktywo', 'Zakres wycen', 'Wpłacono', 'Wartość', 'Zysk netto', 'ROI (%)']}
                 raw={results.map(({ name, result: a }) => [
                   name,
@@ -234,31 +236,60 @@ export default function History() {
                 'ROI',
                 percent(r.roi, true),
                 tone(r.roi),
-                'Zysk brutto podzielony przez sumę wpłat, bez uwzględnienia ich terminów.',
+                'Łączna stopa zwrotu za cały okres. Dzielimy zysk brutto przez sumę wpłat. Przykładowo 200 zł zysku przy 1 000 zł wpłat daje 20% ROI.',
               ],
               [
                 'CAGR',
                 percent(r.cagr, true),
                 tone(r.cagr),
-                'Roczna geometryczna stopa zwrotu od pierwszej inwestycji bez wpływu dopłat.',
+                'Stała roczna stopa, która dałaby taki sam wzrost inwestycji od pierwszej wpłaty. Pomija wpływ dopłat, więc pozwala porównać tempo wzrostu aktywów.',
               ],
               [
                 'XIRR',
                 percent(r.xirr, true),
                 tone(r.xirr),
-                'Roczna stopa zwrotu ważona rzeczywistymi kwotami i datami przepływów, przed podatkiem.',
+                'Roczna stopa zwrotu Twoich pieniędzy przed podatkiem. Uwzględnia kwoty i daty zakupów, więc przy regularnych wpłatach może się różnić od CAGR.',
               ],
               [
                 'Maks. obsunięcie',
                 percent(r.maxDrawdown),
                 'negative',
-                'Największy spadek od szczytu po wyłączeniu dopłat.',
+                'Największy spadek od wcześniejszego szczytu po wyłączeniu wpływu wpłat. Spadek ze 100 do 80 oznacza obsunięcie o 20%.',
               ],
-              ['Zysk brutto', fmt(r.gross), tone(r.gross)],
-              ['Podatek', fmt(r.tax)],
+              [
+                'Zysk brutto',
+                fmt(r.gross),
+                tone(r.gross),
+                'Końcowa wartość portfela minus wszystkie wpłaty. Uwzględnia już prowizje od zakupów. Podatek odejmujemy dopiero przy wyliczaniu zysku netto.',
+              ],
+              [
+                'Podatek',
+                fmt(r.tax),
+                undefined,
+                'Szacowany podatek od dodatniego zysku przy sprzedaży całej inwestycji na koniec wybranego okresu.',
+              ],
               ['Prowizje', fmt(r.fees)],
-              monthly ? ['Dane', 'Miesięczne'] : ['Śr. cena zakupu', fmt(r.average)],
-              monthly ? ['Dywidendy', 'Wliczone'] : ['Jednostki', num(r.units, 6)],
+              monthly
+                ? ['Dane', 'Miesięczne']
+                : [
+                    'Śr. cena zakupu',
+                    fmt(r.average),
+                    undefined,
+                    'Suma wpłat po potrąceniu prowizji podzielona przez końcową liczbę jednostek. Reinwestycja dywidend może obniżyć tę średnią.',
+                  ],
+              monthly
+                ? [
+                    'Dywidendy',
+                    'Wliczone',
+                    undefined,
+                    'Miesięczne stopy zwrotu obejmują reinwestycję wypłat funduszu. Nie doliczamy ich ponownie.',
+                  ]
+                : [
+                    'Jednostki',
+                    num(r.units, 6),
+                    undefined,
+                    'Liczba jednostek na koniec inwestycji. Symulacja dopuszcza zakupy ułamkowe i uwzględnia podziały jednostek zapisane w danych.',
+                  ],
               ['Pierwszy zakup', dateLabel(r.days[0].date)],
               ['Ostatnia wycena', dateLabel(r.days.at(-1)!.date)],
               ['Najlepszy rok · ' + best.year, percent(best.rate, true), tone(best.rate)],
@@ -267,6 +298,7 @@ export default function History() {
           />
           <Table
             title="Roczne stopy zwrotu"
+            tip="Zmiana wartości inwestycji po wyłączeniu wpływu dopłat. Pierwszy i ostatni rok obejmują tylko miesiące i dni z wybranego okresu."
             heads={['Rok', 'Zwrot w okresie (%)']}
             raw={r.years.map((y) => [y.year, y.rate * 100])}
             rows={r.years.map((y) => [y.year, percent(y.rate, true)])}

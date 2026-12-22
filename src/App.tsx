@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { History, ChartNoAxesCombined, Flame, Bookmark, Sun, Moon, Settings as Gear } from 'lucide-react'
+import { Tooltip } from 'radix-ui'
 import { useStore } from './stores'
 import { IconButton } from './components/ui/button'
 import { Update } from './components/layout/Update'
@@ -53,7 +54,7 @@ export default function App() {
     document.documentElement.classList.toggle('light', light)
   }, [light])
   return (
-    <>
+    <Tooltip.Provider delayDuration={300}>
       <header>
         <div className="wrap">
           <a href="#historia" className="brand">
@@ -112,6 +113,6 @@ export default function App() {
           <Settings close={() => show(false)} />
         </Suspense>
       )}
-    </>
+    </Tooltip.Provider>
   )
 }

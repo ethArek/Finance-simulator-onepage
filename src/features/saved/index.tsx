@@ -32,6 +32,7 @@ export default function SavedView() {
         <Table
           open
           title="Porównanie zapisanych"
+          tip="Widzisz wyniki z chwili zapisu. FIRE pokazuje kapitał obecny i cel, a pozostałe moduły wpłaty i wartość końcową. Przed porównaniem sprawdź walutę i uwzględnienie inflacji."
           heads={['Nazwa', 'Moduł', 'Kapitał / wpłaty', 'Cel / wartość', 'Szczegóły']}
           rows={compared.map((i) => [
             i.name,
