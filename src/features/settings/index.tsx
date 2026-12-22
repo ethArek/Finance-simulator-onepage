@@ -9,11 +9,20 @@ export function Settings({ close }: { close: () => void }) {
   const { persist, light } = useStore()
   const client = useQueryClient()
   const [remember, change] = useState(() => preference('remember') === 'yes')
+  const [home, goHome] = useState(() => preference('home') === 'plan')
   const [status, set] = useState('')
   return (
     <Modal title="Ustawienia" close={close}>
       <div className="grid gap-4 pt-3 note">
         <Toggle value={light} set={(light) => persist({ light })} label="Jasny motyw" />
+        <Toggle
+          label="Otwieraj Mój plan na starcie"
+          value={home}
+          set={(v) => {
+            goHome(v)
+            prefer('home', v ? 'plan' : 'historia')
+          }}
+        />
         <Toggle
           label="Zapamiętaj ostatnie parametry"
           value={remember}

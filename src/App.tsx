@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import {
+  Wallet,
   EyeOff,
   Eye,
   History,
@@ -11,7 +12,7 @@ import {
   Settings as Gear,
 } from 'lucide-react'
 import { Tooltip } from 'radix-ui'
-import { useStore } from './stores'
+import { preference, useStore } from './stores'
 import { IconButton } from './components/ui/button'
 import { Update } from './components/layout/Update'
 const Settings = lazy(() => import('./features/settings').then((m) => ({ default: m.Settings })))
@@ -38,6 +39,13 @@ const tabs = [
     View: lazy(() => import('./features/fire')),
   },
   {
+    id: 'plan',
+    title: 'Mój plan',
+    label: 'Mój plan',
+    Icon: Wallet,
+    View: lazy(() => import('./features/plan')),
+  },
+  {
     id: 'zapisane',
     title: 'Zapisane symulacje',
     label: 'Zapisane',
@@ -46,7 +54,7 @@ const tabs = [
   },
 ]
 export default function App() {
-  const [hash, route] = useState(window.location.hash.slice(1)),
+  const [hash, route] = useState(() => window.location.hash.slice(1) || preference('home')),
     [settings, show] = useState(false)
   const [covered, cover] = useState(false)
   const light = useStore((s) => s.light),

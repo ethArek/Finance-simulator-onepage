@@ -1589,3 +1589,19 @@ main[hidden] {
   align-items: center;
   min-height: 44px;
 }
+@media (min-width: 960px) and (max-width: 1139px) {
+  nav {
+    gap: 6px;
+  }
+  nav a {
+    padding: 0 7px;
+    gap: 6px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 359px) {
+  nav a {
+    font-size: 10.5px;
+  }
+}

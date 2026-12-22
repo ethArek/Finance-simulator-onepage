@@ -23,11 +23,13 @@ for (const [width, height] of [
       ['Historia', 'Symulator historyczny'],
       ['Kapitał', 'Procent składany'],
       ['FIRE', 'Kalkulator FIRE'],
+      ['Mój plan', 'Mój plan'],
       ['Zapisane', 'Zapisane symulacje'],
     ]) {
       await page.getByRole('link', { name: tab, exact: true }).click()
       await expect(page.getByRole('heading', { name: title })).toBeVisible()
-      if (tab !== 'Zapisane') {
+      if (tab === 'Mój plan') await expect(button(page, 'Utwórz mój plan')).toBeVisible()
+      else if (tab !== 'Zapisane') {
         await expect(page.locator('.recharts-surface').first()).toBeVisible()
         if (width < 960) {
           await button(page, 'Zmień parametry').click()

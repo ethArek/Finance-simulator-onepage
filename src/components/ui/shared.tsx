@@ -110,7 +110,9 @@ export function Import({
   label,
   onFile,
   onCSV,
+  errorText,
 }: {
+  errorText?: string
   onCSV?: (text: string) => void
   label: string
   onFile: (text: string) => void
@@ -146,7 +148,8 @@ export function Import({
       </label>
       {err && (
         <p role="alert" className="negative">
-          Niepoprawny plik. Sprawdź format JSON, unikalność symbolu, kolejność dat i rozmiar do 25 MB.
+          {errorText ??
+            'Niepoprawny plik. Sprawdź format JSON, unikalność symbolu, kolejność dat i rozmiar do 25 MB.'}
         </p>
       )}
     </>

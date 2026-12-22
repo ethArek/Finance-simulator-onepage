@@ -27,13 +27,16 @@ export const percent = (v: number | null, sign = false) =>
 export const tone = (v: number | null) => (!v ? '' : v > 0 ? 'positive' : 'negative')
 export const dateLabel = (date: string, pattern = 'd MMM yyyy') =>
   format(parseISO(date), pattern, { locale: pl })
+const yearCount = (n: number) =>
+  n +
+  (n === 1 ? ' rok' : n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14) ? ' lata' : ' lat')
 export const period = (months: number | null) =>
   months === null
     ? 'Poza horyzontem'
     : months === 0
       ? 'Teraz'
       : [
-          months >= 12 ? Math.floor(months / 12) + ' lat' : '',
+          months >= 12 ? yearCount(Math.floor(months / 12)) : '',
           months % 12 ? (months % 12) + ' mies.' : '',
         ]
           .join(' ')
@@ -64,3 +67,5 @@ export function csv(rows: (string | number)[][]) {
     .join('\r\n')
   download('finora.csv', '\uFEFF' + cells, 'text/csv;charset=utf-8')
 }
+
+export const signed = (n: number) => (n > 0.004 ? '+' : '') + money(n)

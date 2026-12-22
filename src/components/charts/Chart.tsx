@@ -26,6 +26,7 @@ export default function Chart({
   stack,
   reference,
   dates = false,
+  monthly = false,
 }: {
   rows: Point[]
   series: Series[]
@@ -35,6 +36,7 @@ export default function Chart({
   stack?: boolean
   reference?: number
   dates?: boolean
+  monthly?: boolean
 }) {
   const [from, left] = useState(0),
     [to, right] = useState(100)
@@ -178,7 +180,11 @@ export default function Chart({
                 content={({ active: show, payload, label }) =>
                   show && payload?.length ? (
                     <div className="bubble">
-                      <b>{dates ? dateLabel(asDate(String(label))) : label}</b>
+                      <b>
+                        {dates
+                          ? dateLabel(asDate(String(label)), monthly ? 'LLLL yyyy' : 'd MMM yyyy')
+                          : label}
+                      </b>
                       {payload.map((item) => (
                         <div key={item.dataKey as string}>
                           <span style={{ color: item.color }}>● </span>
