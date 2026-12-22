@@ -1,6 +1,8 @@
+import { preference, prefer } from '../../stores'
 import { useState } from 'react'
 import {
   Bitcoin,
+  Star,
   Boxes,
   ChartNoAxesCombined,
   ChevronRight,
@@ -17,6 +19,12 @@ import { findInstrument, frequencyLabel, comparison } from './instruments'
 
 export function Coin({ symbol }: { symbol: string }) {
   const etfs: Record<string, [typeof Earth, string]> = {
+    QQQM: [Cpu, 'tech'],
+    SLV: [Gem, 'global'],
+    SMH: [Cpu, 'us'],
+    COPX: [Boxes, 'gold'],
+    XLE: [Boxes, 'us'],
+    EPOL: [Earth, 'global'],
     IVV: [ChartNoAxesCombined, 'us'],
     QQQ: [Cpu, 'tech'],
     ACWI: [Earth, 'global'],
@@ -60,7 +68,16 @@ const order: string[] = [
   'TLT',
   'SHY',
   'GDX',
+  'SMH',
+  'XLE',
+  'COPX',
+  'EPOL',
+  'QQQM',
+  'SLV',
   'BTC-USD',
+  'XRP-USD',
+  'SOL-USD',
+  'BNB-USD',
   'ETH-USD',
   'USDPLN',
   'EURPLN',
@@ -70,19 +87,23 @@ export function Picker({
   add,
   close,
   onFile,
+  onCSV,
   replace,
 }: {
   items: Instrument[]
   add: (a: Instrument, replace: boolean) => void
   close: () => void
   onFile: (text: string) => void
+  onCSV: (text: string) => void
   replace: boolean
 }) {
   const [query, search] = useState(''),
     [category, filter] = useState('')
+  const [stars, mark] = useState(() => preference('stars').split(',').filter(Boolean))
+  const rank = (s: string) => order.indexOf(s) - (stars.includes(s) ? 100 : 0)
   const matches = items
     .filter((a) => (!category || ('type' in a && a.type === category)) && findInstrument(a, query))
-    .sort((a, b) => order.indexOf(a.symbol) - order.indexOf(b.symbol))
+    .sort((a, b) => rank(a.symbol) - rank(b.symbol))
   return (
     <Modal title={replace ? 'Zmień aktywo' : 'Dodaj aktywo'} kind="picker" close={close}>
       <label className="box">
@@ -106,7 +127,7 @@ export function Picker({
           <div key={a.symbol} className="instrument">
             <button
               className="instrument-name"
-              aria-label={'Wybierz ' + a.name}
+
               onClick={() => add(a, replace)}
             >
               <Coin symbol={a.symbol} />
@@ -120,6 +141,22 @@ export function Picker({
                 </small>
               </span>
             </button>
+            {'type' in a && (
+              <IconButton
+                label={
+                  (stars.includes(a.symbol) ? 'Usuń z ulubionych ' : 'Dodaj do ulubionych ') + a.symbol
+                }
+                onClick={() => {
+                  const next = stars.includes(a.symbol)
+                    ? stars.filter((s) => s !== a.symbol)
+                    : [...stars, a.symbol]
+                  mark(next)
+                  prefer('stars', next.join(','))
+                }}
+              >
+                <Star fill={stars.includes(a.symbol) ? 'currentColor' : 'none'} />
+              </IconButton>
+            )}
             {replace ? (
               <IconButton label={'Zastąp przez ' + a.name} onClick={() => add(a, true)}>
                 <ChevronRight />
@@ -140,8 +177,10 @@ export function Picker({
           <p className="note py-5">Brak pasujących aktywów. Sprawdź nazwę lub zmień kategorię.</p>
         )}
       </div>
-      <Import label="Importuj notowania JSON" onFile={onFile} />
-      <small>Import zastępuje wybór. Plik pozostaje w pamięci karty.</small>
+      <Import label="Importuj notowania JSON / CSV" onFile={onFile} onCSV={onCSV} />
+      <small>
+        {replace ? 'Import zastępuje wybór.' : 'Import dodaje aktywo.'} Plik pozostaje w pamięci karty.
+      </small>
     </Modal>
   )
 }

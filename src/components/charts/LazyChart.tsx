@@ -14,7 +14,12 @@ export default function LazyChart(props: ComponentProps<typeof Chart>) {
       { rootMargin: '140px' },
     )
     if (ref.current) observer.observe(ref.current)
-    return () => observer.disconnect()
+    const print = () => show(true)
+    window.addEventListener('beforeprint', print)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('beforeprint', print)
+    }
   }, [])
   const loading = (
     <div className="card skeleton chart-loading" ref={ref}>

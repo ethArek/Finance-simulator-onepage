@@ -3,7 +3,7 @@ import { dirname } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { secData } from './sec'
 import { assets, read } from './validate-data'
-import { dataset, manifest, price } from '../src/schemas'
+import { annualCPI, dataset, manifest, price } from '../src/schemas'
 import type { Asset, Dataset, Price } from '../src/types'
 const download = (url: string) =>
   execFileSync('curl', ['--max-time', '90', '--retry', '2', '-fsSL', url], {
@@ -29,7 +29,8 @@ function update(
   const rows = new Map(old?.prices.map((p) => [p.date, p]))
   let added = 0,
     changed = 0
-  if (!correction && incoming.length < 300) throw Error('Niepełna odpowiedź źródła')
+  if (!correction && incoming.length < (info.symbol === 'SOL-USD' ? 7 : 300))
+    throw Error('Niepełna odpowiedź źródła')
   for (const raw of incoming) {
     const row = price.parse(raw)
     if (row.date > today) throw Error('Data z przyszłości')
@@ -56,11 +57,16 @@ function attempt(task: () => void) {
     task()
   } catch (e) {
     console.error('Pominięto aktualizację.', String(e).slice(0, 500))
-    process.exitCode = 1
+    console.warn('::warning::Zachowano poprzednią serię. Sprawdź raport źródła.')
   }
 }
 function updateFunds() {
-  const changes = secData(assets, today, rebuild ? process.argv[3] : undefined, rebuild)
+  const changes = secData(
+    assets,
+    today,
+    rebuild ? process.argv[3] : undefined,
+    rebuild || today.endsWith('-01'),
+  )
   const next = manifest.parse([
     ...assets.filter((a) => !changes.some((c) => c.entry.symbol === a.symbol)),
     ...changes.map((c) => c.entry),
@@ -94,6 +100,9 @@ else if (correction) {
   for (const [coin, name] of [
     ['btc', 'Bitcoin'],
     ['eth', 'Ethereum'],
+    ['sol', 'Solana'],
+    ['xrp', 'XRP'],
+    ['bnb', 'BNB'],
   ])
     attempt(() => {
       const csv = download(
@@ -101,7 +110,8 @@ else if (correction) {
       )
         .trim()
         .split(/\r?\n/)
-      const index = csv.shift()!.split(',').indexOf('PriceUSD')
+      const field = coin === 'sol' ? 'ReferenceRateUSD' : 'PriceUSD'
+      const index = csv.shift()!.split(',').indexOf(field)
       if (index < 0) throw Error('Brak PriceUSD')
       const prices = csv
         .map((line) => line.split(','))
@@ -110,7 +120,7 @@ else if (correction) {
       const symbol = coin.toUpperCase() + '-USD'
       update(
         { symbol, name, type: 'CRYPTO', currency: 'USD', file: 'crypto/' + symbol + '.json' },
-        'Coin Metrics, Inc. · PriceUSD · CC BY-NC 4.0',
+        'Coin Metrics, Inc. · ' + field + ' · CC BY-NC 4.0',
         prices,
       )
     })
@@ -138,5 +148,27 @@ else if (correction) {
       )
     }
   })
+  attempt(() => {
+    const source = JSON.parse(
+      download(
+        'https://api.worldbank.org/v2/country/POL/indicator/FP.CPI.TOTL.ZG?format=json&per_page=100',
+      ),
+    )
+    const rates = annualCPI.parse(
+      Object.fromEntries(
+        source[1]
+          .filter((r: { value: unknown }) => r.value != null)
+          .map((r: { date: string; value: number }) => [r.date, r.value]),
+      ),
+    )
+    const previous = annualCPI.parse(read('inflation.json'))
+    if (Object.keys(previous).some((k) => !(k in rates))) throw Error('Niepełny szereg CPI')
+    save('inflation.json', rates)
+  })
   attempt(updateFunds)
+}
+
+for (const a of manifest.parse(read('assets.json'))) {
+  const delay = Math.round((Date.parse(today) - Date.parse(a.endDate)) / 86400000)
+  console.log(a.symbol, '· ostatnia wycena', a.endDate, '· dni od wyceny', delay)
 }

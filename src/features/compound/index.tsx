@@ -1,3 +1,5 @@
+import { Tools, Reverse, Delays, Bonds } from './Tools'
+import Monte from '../../components/charts/Monte'
 import { useMemo } from 'react'
 import { Calculator, Hero } from '../../components/layout/Calculator'
 import { Choice, Field, Tax } from '../../components/forms/fields'
@@ -26,14 +28,22 @@ export default function Capital() {
     currency: 'PLN' as const,
     capital: r[capital],
     label: real ? 'Realna wartość portfela' : 'Wartość portfela',
-    detail: p.years + ' lat · ' + p.rate + '% rocznie' + (real ? ' · realnie' : ''),
+    detail:
+      p.years +
+      ' lat · ' +
+      p.rate +
+      '% rocznie' +
+      (real ? ' · realnie' : '') +
+      (p.account && p.account !== 'standard' ? ' · ' + p.account.toUpperCase() : ''),
   }
   const nominalTip =
     'Tyle wyniesie wartość portfela na koniec symulacji przed podatkiem, bez korekty o inflację.'
   const realTip = `Za końcowe ${money(r.value)} kupisz tyle, co dziś za ${money(r.real)}. To wartość przed podatkiem przy założonej inflacji ${percent(p.inflation / 100)} rocznie.`
-  const gainTip = `W dzisiejszych cenach portfel jest wart ${money(r.real)}, a suma wpłat to ${money(r.realCapital)}. Różnica wynosi ${money(r.realGain)} przed podatkiem. Każdą wpłatę przeliczamy według jej daty.`
+  const gainTip = r.withdrawn
+    ? `Wynik uwzględnia wypłaty w dzisiejszych cenach, łącznie ${money(r.realWithdrawn)} brutto. Wykres pokazuje saldo po wypłatach.`
+    : `W dzisiejszych cenach portfel jest wart ${money(r.real)}, a suma wpłat to ${money(r.realCapital)}. Różnica wynosi ${money(r.realGain)} przed podatkiem. Każdą wpłatę przeliczamy według jej daty.`
   const interestTip =
-    'Wartość portfela pomniejszona o kapitał początkowy i wszystkie dopłaty, przed podatkiem i bez korekty o inflację.'
+    'Wartość portfela wraz z wcześniejszymi wypłatami brutto pomniejszona o kapitał początkowy i wszystkie dopłaty, przed podatkiem i bez korekty o inflację.'
   const spreadTip = `Różnicę podajesz w punktach procentowych. Dla tej symulacji roczne stopy zwrotu wynoszą od ${percent((p.rate - p.spread) / 100)} do ${percent((p.rate + p.spread) / 100)}, a bazowa to ${percent(p.rate / 100)}.`
   const form = (
     <>
@@ -126,7 +136,8 @@ export default function Capital() {
         value={p.advance ? 'start' : 'end'}
         set={(v) => set({ advance: v === 'start' })}
       />
-      <Tax value={p.tax} set={(tax) => set({ tax })} />
+      {(!p.account || p.account === 'standard') && <Tax value={p.tax} set={(tax) => set({ tax })} />}
+      <Tools p={p} set={set} />
       <Field
         label="Różnica między scenariuszami"
         tip={spreadTip}
@@ -194,13 +205,47 @@ export default function Capital() {
             x: 'Rok ' + Number((row.month / 12).toFixed(2)).toLocaleString('pl'),
             start: p.initial,
             pay: row[capital] - p.initial,
-            gain: row[gain],
+            gain: row[gain] - (real ? row.realWithdrawn : row.withdrawn),
           }))}
         />
       }
     >
+      {base.overLimit && (
+        <p role="alert" className="notice negative">
+          Wpłaty przekraczają podany limit. Wynik podatkowy zakłada preferencję dla całej kwoty. Zmniejsz
+          wpłaty.
+        </p>
+      )}
+      {base.shortfall > 0.005 && (
+        <p className="notice negative">Zabrakło {money(base.shortfall)} na zaplanowane wypłaty.</p>
+      )}
+      {r.withdrawn > 0 && (
+        <p className="note">
+          Wypłaty brutto {money(r.withdrawn)}. Zysk obejmuje wcześniejsze wypłaty. Podatek przy wypłatach
+          według proporcjonalnego kosztu. W IKE i IKZE model zakłada wyłącznie wypłaty kwalifikowane.
+        </p>
+      )}
       <Stats
         items={[
+          [
+            'Realnie po podatku',
+            money(r.realAfterTax),
+            undefined,
+            'Końcowa kwota do wypłaty w dzisiejszych cenach po odliczeniu podatku.',
+          ],
+          [
+            'Realny zysk netto',
+            money(r.realNet),
+            tone(r.realNet),
+            'Realna wartość końcowa i wypłaty po podatku minus realna wartość wpłat. Ulga PIT jest pokazywana oddzielnie.',
+          ],
+          ['Do wypłaty netto', money(r.netValue)],
+          [
+            'Ulga IKZE',
+            money(r.relief),
+            undefined,
+            'Suma nominalnych potencjalnych odliczeń PIT od wpłat w ramach ustawionego limitu, przy wystarczającej podstawie opodatkowania.',
+          ],
           ['Nominalnie', money(r.value), undefined, nominalTip],
           ['Realnie', money(r.real), undefined, realTip],
           [
@@ -213,9 +258,13 @@ export default function Capital() {
             'Podatek',
             money(r.tax),
             undefined,
-            p.tax
-              ? '19% dodatniego zysku nominalnego przy wypłacie. Zysk nominalny może podlegać opodatkowaniu nawet przy realnej stracie.'
-              : 'W tej symulacji wybrano zwolnienie z podatku od zysku.',
+            p.account === 'ikze'
+              ? 'Ryczałt 10% od całej kwalifikowanej wypłaty.'
+              : p.account === 'ike'
+                ? 'Wypłata kwalifikowana z IKE bez podatku.'
+                : p.tax
+                  ? '19% dodatniego zysku nominalnego przy wypłacie. Zysk nominalny może podlegać opodatkowaniu nawet przy realnej stracie.'
+                  : 'W tej symulacji wybrano zwolnienie z podatku od zysku.',
           ],
           ['Odsetki brutto', money(r.interest), undefined, interestTip],
           ['Realny zysk', money(r.realGain), tone(r.realGain), gainTip],
@@ -233,6 +282,18 @@ export default function Capital() {
           ],
         ]}
       />
+      <Reverse p={p} set={set} />
+      <Table
+        title="Kamienie milowe"
+        heads={['Próg nominalny', 'Pierwsze osiągnięcie']}
+        rows={base.milestones.map((m) => [
+          money(m.goal),
+          m.month === null ? 'Poza horyzontem' : period(m.month),
+        ])}
+      />
+      <Delays p={p} />
+      <Monte model="capital" params={p} />
+      <Bonds />
       <Table
         open
         title="Scenariusze"

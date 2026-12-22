@@ -5,6 +5,7 @@ import { Seg, Stats, Table } from '../../components/ui/shared'
 import { useStore, defaults } from '../../stores'
 import { useHistory } from '../../hooks/useHistory'
 import { money, percent, num, tone, dateLabel } from '../../utils/format'
+import Inflation from './Inflation'
 import { HistoryForm, iso } from './Form'
 import type { Point, Series } from '../../components/charts/Chart'
 import type { Summary } from '../../types'
@@ -12,7 +13,7 @@ import { Button } from '../../components/ui/button'
 import Chart from '../../components/charts/LazyChart'
 export default function History() {
   const p = useStore((s) => s.HISTORICAL)
-  const { all, custom, currency, assets, results, error, loading } = useHistory(p)
+  const { cached, all, custom, currency, assets, results, error, loading } = useHistory(p)
   const client = useQueryClient()
   const [mode, change] = useState('value')
   const focus = p.focus ?? 0
@@ -65,7 +66,7 @@ export default function History() {
     return { rows, series }
   }, [results, pct, r])
   const summary: Summary | undefined =
-    r && !loading
+    r && !loading && !error
       ? {
           label,
           value: r.value,
@@ -83,6 +84,9 @@ export default function History() {
   const sorted = r?.years.toSorted((a, b) => a.rate - b.rate) ?? []
   const best = sorted[sorted.length - 1],
     worst = sorted[0]
+  const mismatch =
+    new Set(results.map(({ result: v }) => [v.days[0].date, v.days.at(-1)?.date, v.capital].join()))
+      .size > 1
   const form = <HistoryForm p={p} all={all} custom={custom} />
   const status = error && (
     <div className="card notice" role="alert">
@@ -122,6 +126,11 @@ export default function History() {
                 {fmt(r.net)}
               </b>
             </span>
+            <span className="asof">
+              Wycena {dateLabel(r.days.at(-1)!.date)}
+              {r.fxDate && ' · kurs ' + dateLabel(r.fxDate)}
+              {cached && ' · kopia offline'}
+            </span>
           </Hero>
         ) : loading ? (
           <div className="card skeleton" role="status">
@@ -144,7 +153,15 @@ export default function History() {
               series={
                 pct
                   ? series
-                  : [...series, { key: 'capital', label: 'Suma wpłat', color: '#9aa9c3', dash: true }]
+                  : [
+                      ...series,
+                      {
+                        key: 'capital',
+                        label: mismatch ? 'Wpłaty · ' + item.symbol : 'Suma wpłat',
+                        color: '#9aa9c3',
+                        dash: true,
+                      },
+                    ]
               }
               actions={
                 <Seg
@@ -165,6 +182,84 @@ export default function History() {
       {r && (
         <>
           {status}
+          {assets.some((a) => a.prices.length < 10) && (
+            <p className="notice">
+              Bardzo krótka historia. Wyniki roczne przeliczone z kilku obserwacji mogą być mylące.
+            </p>
+          )}
+          {mismatch && (
+            <p className="notice">
+              Różne okresy lub wpłaty. Linia wpłat dotyczy wybranej serii. Ustaw wspólny okres w
+              parametrach i sprawdź daty zakupów.
+            </p>
+          )}
+          {results.some((s) => s.result.stale) && (
+            <p className="notice">
+              Luka w kursach przekracza 7 dni. Wyniki mogą być zniekształcone. Skróć okres lub odśwież
+              dane.
+            </p>
+          )}
+          {results.some((s) => s.result.missingAdjusted) && (
+            <p className="notice">
+              Niepełne ceny skorygowane. Użyto zwykłych cen i dostępnych dywidend w całej niepełnej
+              serii.
+            </p>
+          )}
+          {results
+            .filter((a) => a.result.pending > 0)
+            .map((a) => (
+              <p className="notice" key={a.name}>
+                {a.name} · oczekuje na zakup {fmt(a.result.pending)}. Kwota poza wynikiem z powodu braku
+                kolejnej wyceny.
+              </p>
+            ))}
+          {r.allocation && (
+            <section className="card toolbox">
+              <h2>Skład portfela</h2>
+              <div className="allocation">
+                <div
+                  className="ring"
+                  style={{
+                    background:
+                      'conic-gradient(' +
+                      r.allocation
+                        .map(
+                          (_, i) =>
+                            ['#9167fb', '#10b981', '#edab39', '#4898f5'][i] +
+                            ' ' +
+                            (100 * r.allocation!.slice(0, i).reduce((s, t) => s + t.value, 0)) /
+                              r.value +
+                            '% ' +
+                            (100 * r.allocation!.slice(0, i + 1).reduce((s, t) => s + t.value, 0)) /
+                              r.value +
+                            '%',
+                        )
+                        .join() +
+                      ')',
+                  }}
+                />
+                <div>
+                  {r.allocation.map((a, i) => (
+                    <p key={a.symbol}>
+                      <b
+                        style={{
+                          borderLeft: '4px solid ' + ['#9167fb', '#10b981', '#edab39', '#4898f5'][i],
+                          paddingLeft: 8,
+                        }}
+                      >
+                        {a.symbol}
+                      </b>{' '}
+                      · {a.weight}% → {percent(a.value / r.value)} · {fmt(a.value)}
+                    </p>
+                  ))}
+                </div>
+              </div>
+              <p className="note">
+                Cel → udział końcowy. Kupujemy tylko na wspólnych sesjach. Prowizje za przywrócenie wag
+                wyniosły {fmt(r.rebalanceFees ?? 0)}.
+              </p>
+            </section>
+          )}
           {(hasMonthly || hasQuarterly) && (
             <div className="card etf-info note">
               {hasMonthly && (
@@ -175,8 +270,8 @@ export default function History() {
               )}
               {hasQuarterly && (
                 <p>
-                  <b>GLD · złoto</b> · Kwartalna wycena aktywów netto na jednostkę. Wpłaty z kwartału są
-                  inwestowane razem na jego koniec.
+                  <b>GLD i SLV · metale</b> · Kwartalna wycena aktywów netto na jednostkę. Wpłaty z
+                  kwartału są inwestowane razem na jego koniec.
                 </p>
               )}
               <p>
@@ -269,32 +364,66 @@ export default function History() {
                 'Szacowany podatek od dodatniego zysku przy sprzedaży całej inwestycji na koniec wybranego okresu.',
               ],
               ['Prowizje', fmt(r.fees)],
-              monthly
-                ? ['Dane', 'Miesięczne']
-                : [
-                    'Śr. cena zakupu',
-                    fmt(r.average),
-                    undefined,
-                    'Suma wpłat po potrąceniu prowizji podzielona przez końcową liczbę jednostek. Reinwestycja dywidend może obniżyć tę średnią.',
-                  ],
-              monthly
-                ? [
-                    'Dywidendy',
-                    'Wliczone',
-                    undefined,
-                    'Miesięczne stopy zwrotu obejmują reinwestycję wypłat funduszu. Nie doliczamy ich ponownie.',
-                  ]
-                : [
-                    'Jednostki',
-                    num(r.units, 6),
-                    undefined,
-                    'Liczba jednostek na koniec inwestycji. Symulacja dopuszcza zakupy ułamkowe i uwzględnia podziały jednostek zapisane w danych.',
-                  ],
+              ['Po sprzedaży netto', fmt(r.value - r.tax)],
+              r.allocation
+                ? ['Liczba aktywów', r.allocation.length]
+                : monthly
+                  ? ['Dane', 'Miesięczne']
+                  : [
+                      'Śr. cena zakupu',
+                      fmt(r.average),
+                      undefined,
+                      'Suma wpłat po potrąceniu prowizji podzielona przez końcową liczbę jednostek. Reinwestycja dywidend może obniżyć tę średnią.',
+                    ],
+              r.allocation
+                ? ['Wspólne wyceny', r.days.length]
+                : monthly
+                  ? [
+                      'Dywidendy',
+                      'Wliczone',
+                      undefined,
+                      'Miesięczne stopy zwrotu obejmują reinwestycję wypłat funduszu. Nie doliczamy ich ponownie.',
+                    ]
+                  : [
+                      'Jednostki',
+                      num(r.units, 6),
+                      undefined,
+                      'Liczba jednostek na koniec inwestycji. Symulacja dopuszcza zakupy ułamkowe i uwzględnia podziały jednostek zapisane w danych.',
+                    ],
               ['Pierwszy zakup', dateLabel(r.days[0].date)],
               ['Ostatnia wycena', dateLabel(r.days.at(-1)!.date)],
-              ['Najlepszy rok · ' + best.year, percent(best.rate, true), tone(best.rate)],
-              ['Najgorszy rok · ' + worst.year, percent(worst.rate, true), tone(worst.rate)],
+              [
+                'Najlepszy rok · ' + (best?.year ?? '—'),
+                percent(best?.rate ?? null, true),
+                tone(best?.rate ?? null),
+              ],
+              [
+                'Najgorszy rok · ' + (worst?.year ?? '—'),
+                percent(worst?.rate ?? null, true),
+                tone(worst?.rate ?? null),
+              ],
             ]}
+          />
+          <Table
+            title="Wykaz wpłat i zakupów"
+            tip="Data planowana i pierwsza dostępna sesja. Jednostki przy korektach w przeliczeniu na koniec okresu. Dla portfela pokazujemy łączną wpłatę, a dla indeksów zwrotu nie znamy rzeczywistej liczby jednostek."
+            heads={['Plan', 'Zakup', 'Wpłata', 'Prowizja', 'Kurs', 'Jednostki']}
+            rows={r.trades.map((t) => [
+              t.planned,
+              t.date,
+              fmt(t.amount),
+              fmt(t.fee),
+              r.allocation || p.portfolio ? '—' : num(t.fx, 6),
+              monthly || r.allocation ? '—' : num(t.units, 6),
+            ])}
+            raw={r.trades.map((t) => [
+              t.planned,
+              t.date,
+              t.amount,
+              t.fee,
+              p.portfolio ? '' : t.fx,
+              monthly || r.allocation ? '' : t.units,
+            ])}
           />
           <Table
             title="Roczne stopy zwrotu"
@@ -303,6 +432,7 @@ export default function History() {
             raw={r.years.map((y) => [y.year, y.rate * 100])}
             rows={r.years.map((y) => [y.year, percent(y.rate, true)])}
           />
+          {currency === 'PLN' && <Inflation result={r} />}
           <Chart
             dates
             title="Obsunięcie kapitału"
@@ -325,12 +455,14 @@ export default function History() {
               </p>
             )}
             <p>
-              Każde aktywo otrzymuje osobny budżet. Portfel i stopy zwrotu są przed podatkiem przy
-              sprzedaży.{' '}
+              {p.portfolio
+                ? 'Jeden budżet dzielony według wag.'
+                : 'Każde aktywo otrzymuje osobny budżet.'}{' '}
+              Portfel i stopy zwrotu są przed podatkiem przy sprzedaży.{' '}
               {monthly
                 ? 'Stopy zwrotu z raportów SEC przeliczono na indeks o wartości początkowej 100. Nie odzwierciedla on ceny jednostki ETF.'
                 : item.basis === 'QUARTERLY_NAV'
-                  ? 'Wyceny GLD pochodzą ze sprawozdań kwartalnych i rocznych.'
+                  ? 'Wyceny metali pochodzą ze sprawozdań kwartalnych i rocznych.'
                   : r.adjusted
                     ? 'Skorygowane ceny obejmują reinwestycję.'
                     : p.reinvest

@@ -124,7 +124,7 @@ export function Tax({ value, set }: { value: 0 | 19; set: (v: 0 | 19) => void })
   return (
     <Choice
       label="Podatek od zysku"
-      tip="Symulacja nalicza podatek Belki raz, przy wypłacie, tylko od dodatniego zysku. Wybierz 0%, jeśli zakładasz zwolnienie z podatku."
+      tip="Symulacja nalicza podatek Belki przy wypłacie, tylko od dodatniego zysku. Wybierz 0%, jeśli zakładasz zwolnienie z podatku."
       value={String(value)}
       set={(v) => set(v === '0' ? 0 : 19)}
       options={[

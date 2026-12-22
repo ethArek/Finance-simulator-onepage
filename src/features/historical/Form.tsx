@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { formatISO, parseISO, subYears } from 'date-fns'
 import { Plus, X, ChevronDown, ChartNoAxesCombined } from 'lucide-react'
+import { equal } from '../../engines/portfolio'
+import Csv from './Csv'
 import { dataset } from '../../schemas'
 import type { Asset, Historical, Dataset } from '../../types'
 import { useStore } from '../../stores'
@@ -19,13 +21,26 @@ export function HistoryForm({
   all: Asset[]
   custom: Record<string, Dataset>
 }) {
+  const [csv, readCsv] = useState('')
+  const weights = p.weights ?? equal(p.symbols.length)
   const [picker, show] = useState<'add' | 'replace' | null>(null)
-  const set = (patch: Partial<Historical>) => useStore.setState({ HISTORICAL: { ...p, ...patch } })
+  const set = (patch: Partial<Historical>) =>
+    useStore.setState({
+      HISTORICAL: {
+        ...p,
+        ...(patch.symbols
+          ? { weights: undefined, portfolio: p.portfolio && patch.symbols.length > 1 }
+          : {}),
+        ...patch,
+      },
+    })
   const items = [...Object.values(custom), ...all]
   const selected = p.symbols.map((s) => items.find((a) => a.symbol === s))
   const first = selected[0]
   const chosen = selected.filter((a): a is Asset | Dataset => !!a)
-  const limits = rangeFor(chosen) ?? (first && rangeFor([first]))
+  const benchmark = p.portfolio && p.benchmark && all.find((a) => a.symbol === 'IVV')
+  const common = rangeFor(benchmark ? [...chosen, benchmark] : chosen)
+  const limits = common ?? (first && rangeFor([first]))
   const { start, end } = limits ?? {}
   const basket = comparison.map((s) => all.find((a) => a.symbol === s)).filter((a): a is Asset => !!a)
   const period = basket.length === 4 ? rangeFor(basket) : undefined
@@ -56,9 +71,10 @@ export function HistoryForm({
   }
   function importFile(text: string) {
     const d = dataset.parse(JSON.parse(text))
-    if (items.some((a) => a.symbol === d.symbol)) throw Error()
+    if (all.some((a) => a.symbol === d.symbol)) d.symbol = d.symbol.slice(0, 24) + '.LOCAL'
+    if (custom[d.symbol]) throw Error()
     useStore.setState({ custom: { ...custom, [d.symbol]: d } })
-    if (!p.symbols.includes(d.symbol)) add(d, true)
+    if (!p.symbols.includes(d.symbol)) add(d, picker !== 'add')
     else show(null)
   }
   return (
@@ -69,7 +85,7 @@ export function HistoryForm({
             Aktywa
             <Tip
               label="Aktywa"
-              text="Każde aktywo otrzymuje cały podany budżet. Możesz porównać do czterech osobnych inwestycji. ETF to fundusz notowany na giełdzie."
+              text="W porównaniu każde aktywo otrzymuje cały budżet. Portfel dzieli wpłaty według wag. Możesz porównać do czterech osobnych inwestycji. ETF to fundusz notowany na giełdzie."
             />
           </span>
           <span className="sub">{p.symbols.length} / 4</span>
@@ -79,7 +95,7 @@ export function HistoryForm({
             <Coin symbol={s} />
             <button
               className="grow text-left"
-              aria-label={'Wybierz zamiast ' + s}
+              title={'Wybierz zamiast ' + s}
               onClick={() => show('replace')}
               disabled={p.symbols.length > 1}
             >
@@ -128,10 +144,11 @@ export function HistoryForm({
         {period && p.symbols.join() !== comparison.join() && (
           <button
             className="basket"
-            aria-label="Porównaj ETF-y"
+
             onClick={() =>
               set({
                 symbols: [...comparison],
+                portfolio: false,
                 privateSymbols: [],
                 focus: 0,
                 start: iso(period.end, 5) > period.start ? iso(period.end, 5) : period.start,
@@ -153,7 +170,55 @@ export function HistoryForm({
           add={add}
           close={() => show(null)}
           onFile={importFile}
+          onCSV={readCsv}
         />
+      )}
+      {chosen.length > 1 && (
+        <>
+          <Toggle
+            label="Portfel z wagami"
+            value={!!p.portfolio}
+            set={(portfolio) => set({ portfolio, focus: 0 })}
+            tip="Jeden budżet dzielony według wag. Zakupy odbywają się na wspólnych sesjach wszystkich aktywów i ewentualnego indeksu odniesienia."
+          />
+          {p.portfolio && (
+            <>
+              {p.symbols.map((s, i) => (
+                <Field
+                  key={s}
+                  label={'Waga ' + s}
+                  suffix="%"
+                  value={weights[i] ?? 0}
+                  max={100}
+                  range={100}
+                  step={1}
+                  set={(v) => set({ weights: weights.map((w, j) => (i === j ? v : w)) })}
+                />
+              ))}
+              <p className="note">Suma wag · {Number(weights.reduce((a, b) => a + b, 0).toFixed(2))}%</p>
+              <button className="add" onClick={() => set({ weights: equal(p.symbols.length) })}>
+                Podziel równo
+              </button>
+              <Choice
+                label="Przywrócenie wag"
+                value={p.rebalance ?? 'none'}
+                set={(rebalance) => set({ rebalance })}
+                options={[
+                  ['none', 'Brak'],
+                  ['quarter', 'Kwartał'],
+                  ['year', 'Rok'],
+                ]}
+                tip="Na pierwszej wspólnej sesji nowego okresu wracamy do wag docelowych. Prowizję od dokupienia potrącamy z portfela. Podatek szacujemy dopiero na końcu."
+              />
+              <Toggle
+                label="Porównaj z S&P 500 (IVV)"
+                value={!!p.benchmark}
+                set={(benchmark) => set({ benchmark, focus: 0 })}
+                tip="IVV ograniczy wspólne daty do miesięcznych wycen funduszu."
+              />
+            </>
+          )}
+        </>
       )}
       {monthly && (
         <p className="note">
@@ -163,7 +228,8 @@ export function HistoryForm({
       )}
       {quarterly && (
         <p className="note">
-          GLD ma wyceny kwartalne. Wpłaty z kwartału trafiają do funduszu razem przy najbliższej wycenie.
+          Fundusze metali fizycznych mają wyceny kwartalne. Wpłaty z kwartału trafiają do funduszu razem
+          przy najbliższej wycenie.
         </p>
       )}
       <Choice
@@ -258,6 +324,11 @@ export function HistoryForm({
           ))}
         </div>
       </div>
+      {chosen.length > 1 && common && (
+        <button className="add" onClick={() => set(common)}>
+          Ustaw wspólny okres
+        </button>
+      )}
       <Tax value={p.tax} set={(tax) => set({ tax })} />
       {chosen.some((a) => !a.basis) && (
         <Toggle
@@ -275,7 +346,8 @@ export function HistoryForm({
         value={p.fee}
         set={(fee) => set({ fee })}
       />
-      <Import label="Importuj notowania JSON" onFile={importFile} />
+      <Import label="Importuj notowania JSON / CSV" onFile={importFile} onCSV={readCsv} />
+      {csv && <Csv source={csv} close={() => readCsv('')} save={importFile} />}
     </>
   )
 }

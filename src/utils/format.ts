@@ -1,15 +1,24 @@
 import type { Currency } from '../types'
 import { format, parseISO } from 'date-fns'
 import { pl } from 'date-fns/locale/pl'
+const formatters = new Map<number, Intl.NumberFormat>()
+function formatter(d: number) {
+  let fmt = formatters.get(d)
+  if (!fmt) {
+    fmt = new Intl.NumberFormat('pl-PL', {
+      minimumFractionDigits: d,
+      maximumFractionDigits: d,
+      useGrouping: 'always',
+    })
+    formatters.set(d, fmt)
+  }
+  return fmt
+}
 export const num = (v: number, d = 2) =>
   Number.isFinite(v)
     ? Math.abs(v) >= 1e15
       ? v.toExponential(2).replace('.', ',')
-      : v.toLocaleString('pl-PL', {
-          minimumFractionDigits: d,
-          maximumFractionDigits: d,
-          useGrouping: 'always',
-        })
+      : formatter(d).format(v)
     : '—'
 export const units = { PLN: 'zł', USD: 'USD', EUR: 'EUR' }
 export const money = (v: number, c: Currency = 'PLN', d = 2) => num(v, d) + ' ' + units[c]

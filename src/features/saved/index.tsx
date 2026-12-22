@@ -1,3 +1,4 @@
+import Compare from './Compare'
 import { useState } from 'react'
 import { Copy, Download, Pencil, Trash2, Bookmark } from 'lucide-react'
 import { useStore } from '../../stores'
@@ -15,6 +16,17 @@ export default function SavedView() {
   const [selected, select] = useState<string[]>([]),
     [dialog, set] = useState<{ action: 'delete' | 'rename'; item: Saved }>(),
     [name, rename] = useState('')
+  function conflict(item: Saved) {
+    const current = useStore.getState().items.find((i) => i.id === item.id)
+    if (!current || current.updatedAt !== item.updatedAt || current.name !== item.name) {
+      useStore.setState({
+        error: 'Zapis zmienił się w innej karcie. Sprawdź najnowszą wersję przed edycją.',
+      })
+      set(undefined)
+      return true
+    }
+    return false
+  }
   const compared = items.filter((i) => selected.includes(i.id))
   return (
     <>
@@ -43,6 +55,7 @@ export default function SavedView() {
           ])}
         />
       )}
+      {compared.length >= 2 && <Compare key={compared.map((i) => i.id).join()} items={compared} />}
       {!items.length ? (
         <div className="card empty">
           <Bookmark />
@@ -144,6 +157,7 @@ export default function SavedView() {
               <Button
                 variant="destructive"
                 onClick={() => {
+                  if (conflict(dialog.item)) return
                   persist({ items: items.filter((i) => i.id !== dialog.item.id) })
                   set(undefined)
                 }}
@@ -154,6 +168,7 @@ export default function SavedView() {
               <Button
                 disabled={!name.trim()}
                 onClick={() => {
+                  if (conflict(dialog.item)) return
                   persist({
                     items: items.map((i) =>
                       i.id === dialog.item.id

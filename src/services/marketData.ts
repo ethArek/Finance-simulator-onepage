@@ -1,4 +1,4 @@
-import { dataset, manifest } from '../schemas'
+import { annualCPI, dataset, manifest } from '../schemas'
 import type { Asset, Dataset } from '../types'
 export function verify(asset: Asset, raw: unknown): Dataset {
   const data = dataset.parse(raw)
@@ -32,6 +32,7 @@ async function load<T>(file: string, validate: (v: unknown, cached: boolean) => 
     throw e
   }
 }
+export const cpi = () => load('inflation.json', (raw) => annualCPI.parse(raw))
 export const catalog = () => load('assets.json', (raw) => manifest.parse(raw))
 export const quotes = (asset: Asset) =>
   load(asset.file, (raw, cached) => {
@@ -42,7 +43,7 @@ export const quotes = (asset: Asset) =>
         prior.currency === asset.currency &&
         prior.basis === asset.basis
       )
-        return prior
+        return { ...prior, cached: true }
     }
     return verify(asset, raw)
   })

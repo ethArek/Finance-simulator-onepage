@@ -12,7 +12,7 @@ const buttonVariants = cva(
         ghost: 'ghost',
         destructive: 'destructive',
       },
-      size: { default: 'px-4', icon: 'size-11 shrink-0' },
+      size: { default: 'px-4', icon: 'min-w-[44px] min-h-[44px] shrink-0' },
     },
     defaultVariants: { variant: 'default', size: 'default' },
   },

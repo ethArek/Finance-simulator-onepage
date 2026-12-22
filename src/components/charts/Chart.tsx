@@ -36,7 +36,9 @@ export default function Chart({
   reference?: number
   dates?: boolean
 }) {
-  const [divisions, setDivisions] = useState(4)
+  const [from, left] = useState(0),
+    [to, right] = useState(100)
+  const [divisions, setDivisions] = useState(() => (window.innerWidth < 520 ? 3 : 6))
   const [full, expand] = useState(false),
     [hidden, hide] = useState<string[]>([])
   const id = useId().replaceAll(':', '') + (full ? 'full' : '')
@@ -45,8 +47,16 @@ export default function Chart({
   const active = shown.length ? shown : lines
   const keys = active.map((s) => s.key).join(',')
   const data = useMemo(
-    () => sample(rows, keys.split(',')).map((pt) => ({ ...pt, time: dates ? Date.parse(pt.x) : 0 })),
-    [rows, keys, dates],
+    () =>
+      sample(
+        rows.slice(
+          Math.floor((from * (rows.length - 1)) / 100),
+          1 + Math.ceil((to * (rows.length - 1)) / 100),
+        ),
+        keys.split(','),
+        Math.min(650, Math.max(260, divisions * 90)),
+      ).map((pt) => ({ ...pt, time: dates ? Date.parse(pt.x) : 0 })),
+    [rows, keys, dates, from, to, divisions],
   )
   const ticks = useMemo(() => {
     const count = Math.min(divisions, data.length - 1)
@@ -57,7 +67,7 @@ export default function Chart({
         : data[Math.round(((data.length - 1) * i) / count)].x
     })
   }, [dates, data, divisions])
-  const span = dates ? Date.parse(rows.at(-1)?.x ?? '') - Date.parse(rows[0]?.x ?? '') : 0
+  const span = dates ? Date.parse(data.at(-1)?.x ?? '') - Date.parse(data[0]?.x ?? '') : 0
   const asDate = (n: string | number) => new Date(Number(n)).toISOString().slice(0, 10)
   const tick = (v: string) =>
     dates
@@ -208,6 +218,30 @@ export default function Chart({
             </AreaChart>
           </ResponsiveContainer>
         </div>
+        {full && rows.length > 2 && (
+          <div className="form-grid zoom">
+            <label>
+              Od · {data[0]?.x}
+              <input
+                type="range"
+                min={0}
+                max={99}
+                value={from}
+                onChange={(e) => left(Math.min(to - 1, +e.target.value))}
+              />
+            </label>
+            <label>
+              Do · {data.at(-1)?.x}
+              <input
+                type="range"
+                min={1}
+                max={100}
+                value={to}
+                onChange={(e) => right(Math.max(from + 1, +e.target.value))}
+              />
+            </label>
+          </div>
+        )}
       </>
     )
   }
@@ -215,7 +249,15 @@ export default function Chart({
     <section className="card chart">
       {!full ? body() : <div className="chart-loading" />}
       {full && (
-        <Modal title="Pełny ekran" kind="full" close={() => expand(false)}>
+        <Modal
+          title="Pełny ekran"
+          kind="full"
+          close={() => {
+            expand(false)
+            left(0)
+            right(100)
+          }}
+        >
           {body()}
         </Modal>
       )}

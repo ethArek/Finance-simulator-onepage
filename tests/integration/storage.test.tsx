@@ -47,3 +47,25 @@ it('pole liczbowe obsługuje przecinek i suwak', () => {
   fireEvent.change(screen.getByRole('slider'), { target: { value: '7' } })
   expect(set).toHaveBeenLastCalledWith(7)
 })
+it('tysiąc jeden scenariuszy wraca z kopii', () =>
+  expect(deserialize(serialize(Array(1001).fill(item)))).toHaveLength(1001))
+it('odzyskuje poprawne wpisy i trwale zapisuje następne', () => {
+  localStorage.setItem('finora.v1', JSON.stringify({ version: 1, items: [item, {}] }))
+  const state = readState()
+  expect(state.items).toEqual([item])
+  expect(state.error).toBeTruthy()
+  expect(
+    writeState({ ...state, items: [...state.items, { ...item, id: crypto.randomUUID() }] }, state),
+  ).toBe('')
+  expect(readState().items).toHaveLength(2)
+})
+it('zmiany w różnych kartach nie cofają usunięcia ani edycji', () => {
+  const state = { version: 1 as const, light: false, items: [item] }
+  writeState(state)
+  writeState({ ...state, items: [{ ...item, name: 'Nowa' }] }, state)
+  expect(writeState({ ...state, items: [] }, state)).toContain('Konflikt')
+  const latest = readState()
+  writeState({ ...state, items: [] }, latest)
+  expect(writeState({ ...state, items: [{ ...item, name: 'Powrót' }] }, state)).toContain('usunięto')
+  expect(readState().items).toHaveLength(0)
+})

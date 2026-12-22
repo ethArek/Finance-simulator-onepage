@@ -15,14 +15,20 @@ export function useHistory(params: Historical) {
   const list = useQuery({ queryKey: ['manifest'], queryFn: catalog })
   const all = list.data ?? []
   const find = (s: string) => all.find((a) => a.symbol === s)
+  const track = p.portfolio && p.benchmark
   const currencies = new Set(
     p.symbols.flatMap((s) => {
       const c = (custom[s] ?? find(s))?.currency
       return c && c !== p.currency ? [c, p.currency] : []
     }),
   )
+  if (track && p.currency !== 'USD') {
+    currencies.add('USD')
+    currencies.add(p.currency)
+  }
   const needed = all.filter(
     (a) =>
+      (track && a.symbol === 'IVV') ||
       (p.symbols.includes(a.symbol) && !p.privateSymbols.includes(a.symbol)) ||
       ['USD', 'EUR'].some((c) => currencies.has(c as 'USD' | 'EUR') && a.symbol === c + 'PLN'),
   )
@@ -42,7 +48,12 @@ export function useHistory(params: Historical) {
       .map((s) => (p.privateSymbols.includes(s) ? custom[s] : bySymbol(s)))
       .filter((v): v is Dataset => !!v)
     if (assets.length !== p.symbols.length) return
-    return { p, assets, rates: { USD: bySymbol('USDPLN')?.prices, EUR: bySymbol('EURPLN')?.prices } }
+    return {
+      p,
+      assets,
+      benchmark: p.portfolio && p.benchmark ? bySymbol('IVV') : undefined,
+      rates: { USD: bySymbol('USDPLN')?.prices, EUR: bySymbol('EURPLN')?.prices },
+    }
   }, [files, list.data, p, custom, valid])
   const heavy =
     job &&
@@ -68,6 +79,7 @@ export function useHistory(params: Historical) {
           ? 'Zaimportuj ponownie brakujący plik notowań.'
           : output?.errors.join(' ')
   return {
+    cached: files.data.some((d) => d?.cached),
     all,
     custom,
     currency: p.currency,

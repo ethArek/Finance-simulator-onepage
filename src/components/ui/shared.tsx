@@ -106,7 +106,15 @@ export function Seg<T extends string>({
     </div>
   )
 }
-export function Import({ label, onFile }: { label: string; onFile: (text: string) => void }) {
+export function Import({
+  label,
+  onFile,
+  onCSV,
+}: {
+  onCSV?: (text: string) => void
+  label: string
+  onFile: (text: string) => void
+}) {
   const id = useId()
   const [err, set] = useState(false)
   return (
@@ -118,14 +126,17 @@ export function Import({ label, onFile }: { label: string; onFile: (text: string
           className="sr-only"
           type="file"
           id={id}
-          accept=".json,application/json"
+          accept={onCSV ? '.json,.csv,text/csv,application/json' : '.json,application/json'}
           onChange={async (e) => {
             const file = e.target.files?.[0]
             e.target.value = ''
             if (!file) return
             try {
               if (file.size > 25000000) throw Error()
-              onFile(await file.text())
+              const text = await file.text()
+              if (!text.trim()) throw Error()
+              if (onCSV && file.name.toLowerCase().endsWith('.csv')) onCSV(text)
+              else onFile(text)
               set(false)
             } catch {
               set(true)
@@ -172,6 +183,7 @@ export function Table({
   open?: boolean
   tip?: string
 }) {
+  const [limit, more] = useState(60)
   return (
     <details className={tip ? 'card explained-table' : 'card'} open={open}>
       <summary>{title}</summary>
@@ -186,7 +198,7 @@ export function Table({
             </tr>
           </thead>
           <tbody>
-            {rows.map((r, i) => (
+            {rows.slice(0, limit).map((r, i) => (
               <tr key={i}>
                 {r.map((v, j) => (
                   <td key={j} data-label={heads[j]}>
@@ -197,6 +209,11 @@ export function Table({
             ))}
           </tbody>
         </table>
+        {limit < rows.length && (
+          <Button variant="outline" onClick={() => more(limit + 60)}>
+            Pokaż dalsze wiersze ({rows.length - limit})
+          </Button>
+        )}
         <Button variant="outline" onClick={() => csv([heads, ...(raw ?? rows)])}>
           <Download />
           Eksport CSV

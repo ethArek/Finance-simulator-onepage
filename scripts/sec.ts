@@ -16,6 +16,11 @@ export const funds = [
   ['TLT', 'S000004360', 'Obligacje USA 20+ lat', 'iShares 20+ Year Treasury Bond ETF'],
   ['SHY', 'S000004357', 'Obligacje USA 1–3 lata', 'iShares 1–3 Year Treasury Bond ETF'],
   ['GDX', 'S000009191', 'Spółki wydobywające złoto', 'VanEck Gold Miners ETF · górnictwo'],
+  ['SMH', 'S000034411', 'Półprzewodniki', 'VanEck Semiconductor ETF'],
+  ['EPOL', 'S000028556', 'MSCI Poland', 'iShares MSCI Poland ETF · akcje polskie'],
+  ['XLE', 'S000006410', 'Energetyka USA', 'Energy Select Sector SPDR · spółki naftowe'],
+  ['COPX', 'S000028727', 'Producenci miedzi', 'Global X Copper Miners ETF'],
+  ['QQQM', 'S000069448', 'Nasdaq-100 • QQQM', 'Invesco NASDAQ 100 ETF'],
 ] as const
 const folder = 'https://www.sec.gov/files/dera/data/form-n-port-data-sets/'
 const listing = 'https://www.sec.gov/data-research/sec-markets-data/form-n-port-data-sets'
@@ -117,6 +122,7 @@ export function readReturns(tables: Record<string, string>): Report[] {
       report = dates.get(key)
     if (!symbol || !report) continue
     rates.forEach((value, i) => {
+      if (symbol === 'QQQM' && monthEnd(report.date, i - 2) <= '2020-10-31') return
       if (!value?.trim()) throw Error('Brak wyniku ' + symbol)
       const pct = z.number().gt(-100).lt(100).parse(Number(value))
       out.push({ symbol, filing: report.filing, date: monthEnd(report.date, i - 2), pct })
@@ -141,10 +147,10 @@ export function totalReturnIndex(reports: Report[]): Price[] {
   }
   return prices
 }
-export function goldPrices(raw: unknown): Price[] {
+export function goldPrices(raw: unknown, cik = 1222333): Price[] {
   const root = z
     .object({
-      cik: z.literal(1222333),
+      cik: z.literal(cik),
       facts: z.object({
         'us-gaap': z.object({
           NetAssetValuePerShare: z.object({
@@ -166,21 +172,53 @@ export function goldPrices(raw: unknown): Price[] {
   const prices = [...byDate]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, close]) => ({ date, close }))
-  if (prices.length < 40 || prices.some((r, i) => i > 0 && monthEnd(prices[i - 1].date, 3) !== r.date))
-    throw Error('Niepełne wyceny GLD')
+  if (
+    prices.length < (cik === 1222333 ? 40 : 8) ||
+    prices.some((r, i) => i > 0 && monthEnd(prices[i - 1].date, 3) !== r.date)
+  )
+    throw Error('Niepełne wyceny trustu ' + cik)
   return prices
 }
 type File = { entry: Asset; data: Dataset }
 export function secData(current: Asset[], today: string, local?: string, force = false): File[] {
   const get = (path: string, url: string, range = false) =>
     local ? readFileSync(local + '/' + path) : request(url, range)
-  const html = get('sec', listing).toString()
-  const quarters = [
-    ...new Set(Array.from(html.matchAll(/(20\d\dq[1-4])_nport\.zip/g), (m) => m[1])),
-  ].sort()
-  const latest = quarters.at(-1)
-  if (!latest || quarters[0] !== '2019q4') throw Error('Niepełny katalog SEC')
+  function isolate(name: string, fn: () => void) {
+    try {
+      fn()
+    } catch (e) {
+      if (local) throw e
+      console.warn(
+        '::warning::SEC ' + name + ' · pozostawiono poprzednie dane. ' + String(e).slice(0, 200),
+      )
+    }
+  }
   const output: File[] = []
+  let latest: string | undefined
+  isolate('N-PORT', () => {
+    const html = get('sec', listing).toString()
+    const quarters = [
+      ...new Set(Array.from(html.matchAll(/(20\d\dq[1-4])_nport\.zip/g), (m) => m[1])),
+    ].sort()
+    latest = quarters.at(-1)
+    if (!latest || quarters[0] !== '2019q4') throw Error('Niepełny katalog SEC')
+    if (force || funds.some(([s]) => current.find((a) => a.symbol === s)?.archive !== latest)) {
+      const reports = quarters.flatMap((q) =>
+        readReturns(reportTables(get(q + '.bin', folder + q + '_nport.zip', true))),
+      )
+      for (const [symbol, , name, description] of funds) {
+        isolate(symbol, () =>
+          file(
+            symbol,
+            name,
+            description,
+            totalReturnIndex(reports.filter((r) => r.symbol === symbol)),
+            true,
+          ),
+        )
+      }
+    }
+  })
   function file(symbol: string, name: string, description: string, prices: Price[], monthly: boolean) {
     const basis = monthly ? 'MONTHLY_TOTAL_RETURN' : 'QUARTERLY_NAV'
     const identity = { symbol, name, currency: 'USD', basis }
@@ -201,23 +239,28 @@ export function secData(current: Asset[], today: string, local?: string, force =
       throw Error('Niepełny zakres ' + symbol)
     const source = monthly
       ? 'SEC · N-PORT · indeks całkowitego zwrotu (start 100)'
-      : 'SEC · SPDR Gold Trust · wartość aktywów netto na jednostkę'
+      : symbol === 'SLV'
+        ? 'SEC · iShares Silver Trust · wartość aktywów netto na jednostkę'
+        : 'SEC · SPDR Gold Trust · wartość aktywów netto na jednostkę'
     output.push({ entry, data: dataset.parse({ ...identity, lastUpdated: today, source, prices }) })
   }
-  if (force || funds.some(([s]) => current.find((a) => a.symbol === s)?.archive !== latest)) {
-    const reports = quarters.flatMap((q) =>
-      readReturns(reportTables(get(q + '.bin', folder + q + '_nport.zip', true))),
-    )
-    for (const [symbol, , name, description] of funds) {
-      file(symbol, name, description, totalReturnIndex(reports.filter((r) => r.symbol === symbol)), true)
-    }
-  }
-  file(
-    'GLD',
-    'Złoto',
-    'SPDR Gold Shares · fizyczne złoto',
-    goldPrices(JSON.parse(get('gld', trust).toString())),
-    false,
+  isolate('GLD', () =>
+    file(
+      'GLD',
+      'Złoto',
+      'SPDR Gold Shares · fizyczne złoto',
+      goldPrices(JSON.parse(get('gld', trust).toString())),
+      false,
+    ),
+  )
+  isolate('SLV', () =>
+    file(
+      'SLV',
+      'Srebro',
+      'iShares Silver Trust · fizyczne srebro',
+      goldPrices(JSON.parse(get('slv', trust.replace('1222333', '1330568')).toString()), 1330568),
+      false,
+    ),
   )
   return output
 }

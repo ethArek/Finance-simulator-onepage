@@ -253,6 +253,14 @@ nav a:hover,
 .ghost {
   color: var(--muted);
 }
+.btn.ghost {
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+}
+summary {
+  line-height: 1.55;
+}
 .tools button {
   color: var(--sub);
 }
@@ -431,7 +439,7 @@ aside {
 }
 .chart-head .seg button {
   padding: 0 9px;
-  min-height: 38px;
+  min-height: 44px;
   flex: auto;
 }
 .legend {
@@ -891,11 +899,11 @@ input[type='range']::-webkit-slider-thumb {
 }
 .skeleton {
   min-height: 180px;
-  animation: pulse 1.4s infinite alternate;
+  animation: finora-loading 1.4s infinite alternate;
 }
-@keyframes pulse {
+@keyframes finora-loading {
   to {
-    opacity: 0.65;
+    border-color: color-mix(in srgb, var(--violet) 45%, var(--line));
   }
 }
 @media (max-width: 600px) {
@@ -1216,21 +1224,21 @@ input[type='range']::-webkit-slider-thumb {
     width: 34%;
   }
   .big {
-    gap: 4px;
+    gap: 8px;
   }
   .badge {
     font-size: 11px;
   }
 }
 .results > .skeleton:first-child:not(.chart-loading) {
-  min-height: 144px;
+  min-height: 175px;
 }
 .chart-head .seg button {
   min-height: 44px;
 }
 @media (min-width: 960px) {
   .results > .skeleton:first-child:not(.chart-loading) {
-    min-height: 200px;
+    min-height: 230px;
   }
 }
 .chart-loading {
@@ -1397,4 +1405,187 @@ input[type='range']::-webkit-slider-thumb {
   .picker .instrument .coin {
     display: none;
   }
+}
+main[hidden] {
+  display: none;
+}
+.hero-info span.asof {
+  font-size: 12px;
+  max-width: 100%;
+  flex-basis: 100%;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.advanced {
+  min-width: 0;
+}
+.advanced summary {
+  padding: 10px 0;
+}
+.toolbox,
+.form-grid,
+.allocation {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  align-items: start;
+}
+.toolbox > *,
+.form-grid > * {
+  min-width: 0;
+}
+.form-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(218px, 100%), 1fr));
+}
+.toolbox {
+  padding: 16px 0;
+}
+.card.toolbox,
+.card > .toolbox {
+  padding: 18px;
+}
+.result-row,
+.allocation {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.allocation {
+  gap: 26px;
+}
+.allocation p {
+  margin: 8px 0;
+}
+.ring {
+  border-radius: 50%;
+  width: 128px;
+  aspect-ratio: 1;
+  mask: radial-gradient(circle, #0000 44%, #000 45%);
+}
+.result-row {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.result-row strong {
+  display: block;
+  color: var(--accent);
+  font-size: 18px;
+}
+.event {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--field);
+}
+.event .caption,
+.toolbox .field .caption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.event .field .box,
+.toolbox .field .box,
+.toolbox select,
+.toolbox label > .box {
+  width: 100%;
+  min-width: 0;
+}
+.zoom {
+  padding-top: 12px;
+  grid-template-columns: 1fr 1fr;
+}
+.zoom input {
+  width: 100%;
+  display: block;
+}
+@media (max-width: 440px) {
+  .instrument .swap {
+    display: none;
+  }
+  .instrument .instrument-name {
+    min-width: 0;
+  }
+  .tools {
+    gap: 0;
+  }
+  .seg button {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+@media print {
+  :root,
+  :root.light {
+    color-scheme: light;
+    --text: black;
+    --sub: #222;
+    --muted: #333;
+    --accent: #443274;
+    --bg: white;
+    --card: white;
+    --field: white;
+    --line: #aaa;
+    --grid: #ddd;
+    --green: #00694a;
+    --red: #a30000;
+  }
+  header,
+  .btn,
+  .edit-mobile,
+  .tip,
+  input[type='range'],
+  .title .btn,
+  .artwork,
+  .hero > svg {
+    display: none !important;
+  }
+  .dashboard,
+  .view,
+  .results,
+  aside,
+  .wrap {
+    display: block !important;
+    max-width: 100%;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+  .card,
+  .hero,
+  aside {
+    background: white !important;
+    color: black;
+    box-shadow: none;
+    margin: 12px 0;
+  }
+  .stats,
+  .hero,
+  .chart,
+  tr,
+  .field {
+    break-inside: avoid;
+  }
+  .chart .plot {
+    height: 250px;
+  }
+  .title {
+    margin: 0;
+  }
+  .legend button {
+    color: #222;
+  }
+  .seg button:not([aria-pressed='true']) {
+    display: none;
+  }
+  details:not([open]) {
+    display: none;
+  }
+}
+.note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }

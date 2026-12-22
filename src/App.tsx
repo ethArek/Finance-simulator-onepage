@@ -1,5 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { History, ChartNoAxesCombined, Flame, Bookmark, Sun, Moon, Settings as Gear } from 'lucide-react'
+import {
+  EyeOff,
+  Eye,
+  History,
+  ChartNoAxesCombined,
+  Flame,
+  Bookmark,
+  Sun,
+  Moon,
+  Settings as Gear,
+} from 'lucide-react'
 import { Tooltip } from 'radix-ui'
 import { useStore } from './stores'
 import { IconButton } from './components/ui/button'
@@ -38,6 +48,7 @@ const tabs = [
 export default function App() {
   const [hash, route] = useState(window.location.hash.slice(1)),
     [settings, show] = useState(false)
+  const [covered, cover] = useState(false)
   const light = useStore((s) => s.light),
     persist = useStore((s) => s.persist),
     error = useStore((s) => s.error)
@@ -70,6 +81,9 @@ export default function App() {
             ))}
           </nav>
           <div className="tools">
+            <IconButton label={covered ? 'Pokaż dane' : 'Ukryj dane'} onClick={() => cover(!covered)}>
+              {covered ? <Eye /> : <EyeOff />}
+            </IconButton>
             <IconButton
               label={light ? 'Włącz ciemny motyw' : 'Włącz jasny motyw'}
               onClick={() => persist({ light: !light })}
@@ -82,11 +96,15 @@ export default function App() {
           </div>
         </div>
       </header>
-      <main className="wrap">
+      {covered && <p className="notice wrap">Dane ukryte. Wybierz ikonę oka, aby je pokazać.</p>}
+      <main className="wrap" hidden={covered}>
         <Update />
         {error && (
           <p className="notice negative" role="alert">
-            {error}
+            {error}{' '}
+            <button className="underline" onClick={() => useStore.setState({ error: undefined })}>
+              Zamknij ostrzeżenie
+            </button>
           </p>
         )}
         <div className="view">

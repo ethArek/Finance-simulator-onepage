@@ -78,10 +78,17 @@ export const manifest = z
       new Set(a.map((x) => x.file)).size === a.length,
   )
 const rate = z.number().min(-50).max(50)
+export const annualCPI = z
+  .record(z.string().regex(/^[0-9]{4}$/), z.number().gt(-100))
+  .refine((v) => Object.keys(v).length >= 25)
 const inflation = z.number().min(-10).max(30)
 const tax = z.union([z.literal(0), z.literal(19)])
 export const historical = z
   .object({
+    portfolio: z.boolean().optional(),
+    weights: z.array(z.number().min(0).max(100)).max(4).optional(),
+    rebalance: z.enum(['none', 'quarter', 'year']).optional(),
+    benchmark: z.boolean().optional(),
     focus: z.int().min(0).max(7).optional(),
     symbols: z
       .array(symbol)
@@ -102,6 +109,25 @@ export const historical = z
   })
   .refine((p) => p.start <= p.end && p.privateSymbols.every((s) => p.symbols.includes(s)))
 export const compound = z.object({
+  events: z
+    .array(
+      z
+        .object({
+          kind: z.enum(['add', 'withdraw', 'pause', 'rate']),
+          from: z.int().min(1).max(600),
+          to: z.int().min(1).max(600),
+          amount: money,
+          rate,
+        })
+        .refine((e) => e.from <= e.to),
+    )
+    .max(60)
+    .optional(),
+  ter: z.number().min(0).max(10).optional(),
+  goal: money.optional(),
+  account: z.enum(['standard', 'ike', 'ikze']).optional(),
+  bracket: z.number().min(0).max(50).optional(),
+  limit: money.optional(),
   real: z.boolean().optional(),
   initial: money,
   payment: money,
@@ -116,6 +142,18 @@ export const compound = z.object({
   spread: z.number().min(0).max(20),
 })
 export const fire = z.object({
+  lowerBy: money.optional(),
+  lowerAge: z.int().min(1).max(120).optional(),
+  pension: money.optional(),
+  pensionAge: z.int().min(1).max(120).optional(),
+  rent: money.optional(),
+  business: money.optional(),
+  work: money.optional(),
+  other: money.optional(),
+  stopWork: z.int().min(1).max(120).optional(),
+  retirementAge: z.int().min(1).max(120).optional(),
+  spendMode: z.enum(['swr', 'keep', 'use']).optional(),
+  life: z.int().min(1).max(120).optional(),
   age: z.int().min(1).max(100),
   initial: money,
   income: money,
@@ -146,7 +184,7 @@ export const saved = simulation.and(
       value: z.number(),
       capital: z.number().nonnegative(),
       currency,
-      label: name,
+      label: z.string().min(1).max(240),
       detail: name,
     }),
   }),

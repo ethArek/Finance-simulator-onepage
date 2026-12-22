@@ -1,18 +1,42 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
-import { useStore } from '../../stores'
+import { preference, prefer, useStore } from '../../stores'
 import { Toggle } from '../../components/forms/fields'
 import { Button } from '../../components/ui/button'
 import { Modal } from '../../components/ui/shared'
 export function Settings({ close }: { close: () => void }) {
   const { persist, light } = useStore()
   const client = useQueryClient()
+  const [remember, change] = useState(() => preference('remember') === 'yes')
   const [status, set] = useState('')
   return (
     <Modal title="Ustawienia" close={close}>
       <div className="grid gap-4 pt-3 note">
         <Toggle value={light} set={(light) => persist({ light })} label="Jasny motyw" />
+        <Toggle
+          label="Zapamiętaj ostatnie parametry"
+          value={remember}
+          set={(v) => {
+            change(v)
+            prefer('remember', v ? 'yes' : 'no')
+            const { FIRE, COMPOUND, HISTORICAL } = useStore.getState()
+            prefer(
+              'drafts.v1',
+              v
+                ? JSON.stringify({
+                    FIRE,
+                    COMPOUND,
+                    HISTORICAL: HISTORICAL.privateSymbols.length ? undefined : HISTORICAL,
+                  })
+                : '{}',
+            )
+          }}
+        />
+        <p>
+          Opcjonalny zapis na tym urządzeniu pomija prywatne notowania. Wyłączenie usuwa zapamiętane
+          parametry.
+        </p>
         <Button
           variant="outline"
           onClick={async () => {
@@ -59,12 +83,12 @@ export function Settings({ close }: { close: () => void }) {
           <a href="https://www.sec.gov/edgar/browse/?CIK=1222333" target="_blank" rel="noreferrer">
             SPDR Gold Trust
           </a>{' '}
-          stosujemy kwartalne wyceny netto. Publikacja następuje z opóźnieniem.
+          i iShares Silver Trust stosujemy kwartalne wyceny netto. Publikacja następuje z opóźnieniem.
         </p>
         <p>
-          BTC i ETH · Coin Metrics, Inc. ·{' '}
+          BTC, ETH, BNB, XRP i SOL · Coin Metrics, Inc. ·{' '}
           <a href="https://github.com/coinmetrics/data" target="_blank" rel="noreferrer">
-            PriceUSD
+            PriceUSD oraz ReferenceRateUSD (SOL)
           </a>{' '}
           w formacie JSON na licencji{' '}
           <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noreferrer">

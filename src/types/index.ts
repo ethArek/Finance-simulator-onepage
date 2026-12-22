@@ -1,6 +1,6 @@
 import type { z } from 'zod'
 import type * as s from '../schemas'
-export type Dataset = z.infer<typeof s.dataset>
+export type Dataset = z.infer<typeof s.dataset> & { cached?: boolean }
 export type Price = z.infer<typeof s.price>
 export type Asset = z.infer<typeof s.asset>
 export type Currency = Asset['currency']

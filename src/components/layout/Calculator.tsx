@@ -1,6 +1,14 @@
-import { useState, type ReactNode } from 'react'
-import { Bookmark, RotateCcw, SlidersHorizontal, TrendingDown, TrendingUp } from 'lucide-react'
-import { useStore, defaults } from '../../stores'
+import { useEffect, useState, type ReactNode } from 'react'
+import {
+  Undo2,
+  Printer,
+  Bookmark,
+  RotateCcw,
+  SlidersHorizontal,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react'
+import { undoChange, useStore, defaults } from '../../stores'
 import { money, tone } from '../../utils/format'
 import { Button } from '../ui/button'
 import { IconButton, Modal, Tip } from '../ui/shared'
@@ -58,6 +66,20 @@ export function Calculator({
   children?: ReactNode
   onReset?: () => void
 }) {
+  const [desktop, display] = useState(() => window.matchMedia('(min-width: 960px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 960px)')
+    const resize = () => display(media.matches)
+    const print = () => display(true)
+    media.addEventListener('change', resize)
+    window.addEventListener('beforeprint', print)
+    window.addEventListener('afterprint', resize)
+    return () => {
+      media.removeEventListener('change', resize)
+      window.removeEventListener('beforeprint', print)
+      window.removeEventListener('afterprint', resize)
+    }
+  }, [])
   const [edit, show] = useState(false),
     [saving, save] = useState(false),
     [name, rename] = useState('')
@@ -88,16 +110,21 @@ export function Calculator({
         </div>
       )}
       <div className="dashboard">
-        <aside className="card">
-          <div className="panel-title">
-            <SlidersHorizontal />
-            <h2>Parametry</h2>
-            <IconButton label="Przywróć domyślne" onClick={reset}>
-              <RotateCcw />
-            </IconButton>
-          </div>
-          {form}
-        </aside>
+        {desktop && (
+          <aside className="card">
+            <div className="panel-title">
+              <SlidersHorizontal />
+              <h2>Parametry</h2>
+              <IconButton label="Cofnij zmianę" onClick={() => undoChange(sim.type)}>
+                <Undo2 />
+              </IconButton>
+              <IconButton label="Przywróć domyślne" onClick={reset}>
+                <RotateCcw />
+              </IconButton>
+            </div>
+            {form}
+          </aside>
+        )}
         <div className="results">
           {hero}
           {chart}
@@ -105,6 +132,16 @@ export function Calculator({
             <SlidersHorizontal /> Zmień parametry
           </Button>
           {children}
+          <Button
+            variant="outline"
+            onClick={() => {
+              window.dispatchEvent(new Event('beforeprint'))
+              window.setTimeout(() => window.print(), 250)
+            }}
+          >
+            <Printer />
+            Drukuj lub zapisz PDF
+          </Button>
         </div>
       </div>
       {edit && (
@@ -115,6 +152,9 @@ export function Calculator({
           </div>
           <div className="form-scroll">{form}</div>
           <div className="flex gap-2 pt-3">
+            <IconButton label="Cofnij zmianę" onClick={() => undoChange(sim.type)}>
+              <Undo2 />
+            </IconButton>
             <IconButton label="Przywróć domyślne" onClick={reset}>
               <RotateCcw />
             </IconButton>
@@ -147,7 +187,11 @@ export function Calculator({
                 ],
               })
               save(false)
-              message('Dodano do zapisanych symulacji.')
+              message(
+                useStore.getState().error
+                  ? 'Sprawdź ostrzeżenie o zapisie i wyeksportuj kopię.'
+                  : 'Dodano do zapisanych symulacji.',
+              )
               setTimeout(() => message(''), 3000)
             }}
           >
